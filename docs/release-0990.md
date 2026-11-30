@@ -1,31 +1,60 @@
-# Auto3D 0.99.0 — Label dielines and product CAD with label regions
+# Auto3D 0.99.0 — 3Dstudio primitive modeling
 
-Packaging **1.18.0** / Primary Products **0.19.0** / Molded Pulp **0.4.0**.
+New **3Dstudio 0.1.0** / Primary Products **0.17.0** / Packaging **1.18.0** /
+Molded Pulp **0.3.0**. Stacked with the selection and grouping tools in draft
+[PR #173](https://github.com/yuttana858/Auto3D/pull/173), based on main `42be7df`.
+This candidate is not deployed.
 
-Stacked on the 0.98.0 candidate ([#174](https://github.com/yuttana858/Auto3D/pull/174)). Not deployed. Complements 0.96.0's label CAD (artwork and cut paths edited in the shared CAD editor): the dieline is the print template around that artwork, and the product STEP carries the label zones into CAD.
+The tool strip adds **3Dstudio**, using the existing outlined module buttons and
+shared minimal/extended/closed panel shell. Generate a cube/box, sphere,
+rod/cylinder, tube, cone, torus or capsule. Selecting a saved 3Dstudio model exposes
+its dimensions, local placement and material fields; valid changes update that
+object live, with Enter committing immediately. New primitives use the app's
+automatic spacing and focus; edits preserve object identity and placement.
 
-## Label dielines
+Select two 3Dstudio solids or choose target/tool objects in the panel, then use
+Add/union, Subtract or Intersect. The result captures both editable constructions
+and their relative placement. Source objects remain in the session, hidden by
+default, and can be kept visible. Cut surfaces retain the cutter's material.
 
-`LabelDieline` builds the flat print template of a label zone from the same zones as the 3D label:
-- **Layers:** trim (cut), bleed, safe area, a wrap's glue overlap, and centre and seam guides.
-- **Notes:** where the label sits on the product.
-- **Overlap defaults:** 6 mm on paper and film wraps; none on direct-printed beverage cans.
+The editable history lets users and agents change earlier primitive dimensions,
+local transforms and materials; change or disable a Boolean; display an earlier
+step; and resume the full result. Later construction is retained when viewing an
+earlier step. Each scene operation also supports Undo/Redo. Saved sessions retain
+the complete authoring graph, with strict validation on reopening.
+Advanced surface finishes and textures also survive temporarily hidden history
+steps, duplication and recovery. Rebuilt surfaces retain the material editor's
+box-projection mapping.
 
-A 300 × 407 food can's wrap comes out at 238.2 × 103.3 mm, the standard label for that can.
+Geometry runs in a lazy, local Manifold WASM worker with bounded graph/triangle
+sizes, cancellation and a deadline. Failed or stale work cannot commit to a new
+account, session or selection. No geometry is sent to a modeling service.
 
-Exported as SVG (named layers, mm) or DXF (AutoCAD 2000, mm, layers BLEED, TRIM, SAFE, OVERLAP, GUIDES, NOTES): panel *Dieline SVG* / *Dieline DXF*, `primary.label.dieline` (svg, dxf or json).
+## Agent tools
 
-Artwork designed to the bleed box is imported with `bleedMm` (`primary.artwork.mapping`); the bleed is cropped so the trim fills the label. Cylinder labels sit on the zone's body radius (inside a three-piece can's seams).
+`ui.3dstudio`, `studio.primitives.list`, `studio.inspect`, `studio.create`,
+`studio.node.update`, `studio.history.inspect`, `studio.history.set_tip`,
+`studio.boolean`, and `studio.cancel` use the same services as the panel. Both
+generated catalogs expose strict input schemas and examples. Inspection and
+cancellation remain available during a computation. Existing object selection,
+transform, material, export, Undo/Redo and session tools are reusable.
 
-## Product CAD with label regions
+## Module boundary and limits
 
-*Product STEP* / `primary.export.step` downloads the current can as one exact STEP solid in mm (AP214):
-- **Geometry:** a solid of revolution of planes, cylinders and cones, from its real construction (`CanOutline` from `CanProfile`).
-- **Label regions:** each label zone is split out exactly at its heights (and, for front and back, its angles) as faces named `Label <zone>` in a label colour. By default these are the zones with applied artwork.
-- **Body colour:** the product colour.
+Geometry, graph authoring, module UI, styling, worker, tests and independent
+preview live in `modules/3dstudio`. Auto3D's host adapter handles units, materials,
+scene transactions, persistence and account/session guards.
 
-The files read back in OpenCASCADE as valid solids with exact dimensions and both colours. Bottles, pouches and clamshells are refused for now.
+Booleans currently accept 3Dstudio-authored solids. Other modules' models retain
+their editing systems. Imported-mesh Booleans, fillets, sketch constraints,
+B-rep/STEP authoring and label/UV remapping are not included. Curves use bounded
+tessellation; this is not a NURBS authoring release.
 
-## Agent access
-
-New: `primary.export.step`, `primary.label.dieline`. `primary.artwork.mapping` takes `bleedMm`. Catalogs synchronized.
+Validation: **1,290 app/module tests and 73 MCP tests passed**, plus three focused
+browser checks, lint, license checks and both builds. The full browser release
+gate remains pending. Evidence and resolved issues are recorded in
+[the validation record](validation/3dstudio-0990.md). See the actual app's
+[desktop](assets/3dstudio-0990/desktop.png),
+[extended](assets/3dstudio-0990/extended.png) and
+[mobile](assets/3dstudio-0990/mobile.png) review images.
+The previous selection-tool increment is documented in [release-0980.md](release-0980.md).
