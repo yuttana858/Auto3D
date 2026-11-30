@@ -2,7 +2,7 @@
 
 ## Development and release process
 
-1. Keep the active integration PR in **Draft**. Add related commits to that branch, or keep dependent PRs draft and consolidate them before release. PR #162 is the current integration batch, combining #158, #159, #160 and #166. Draft pushes allocate no CI runner jobs; small skipped workflow records may still appear.
+1. Keep the active integration PR in **Draft**. Add related commits to that branch, or keep dependent PRs draft and consolidate them before release. PR #162 was a historical integration batch combining #158, #159, #160 and #166; use the active integration branch for current work. Draft pushes allocate no CI runner jobs; small skipped workflow records may still appear.
 2. Run relevant checks locally after each change. For a release batch, run the full local validation below and record the commit, commands, results and any unexecuted checks in the PR. Do not rerun unchanged checks without a reason.
 3. When the batch is stable, mark the integration PR **Ready for review** once. A ready PR runs validation and the **browser smoke suite** (`test/browser/smoke-suite.txt`, one job, about 10 tests). A later push to a ready PR reruns that gate; return it to draft before iterative work. Converting to draft cancels an in-flight CI run through the existing concurrency group.
    - **Full browser suite, on request only.** Right before merging a release batch, add the `full-ci` label to the PR, or run **Actions → CI → Run workflow** (suite `full`). That runs every test in `test/browser/ci-suite.txt` across three shards. Unrelated labels neither start nor cancel CI.
@@ -56,6 +56,8 @@ The complete gate also verifies the audience SQL security fixtures against dispo
 To produce a downloadable isolated pilot only, explicitly dispatch **Verify isolated MCP pilot** on the intended branch. It has no deployment credentials. Do not run it in addition to normal CI merely to get a second green status. If repository rules require its old verify check, the repository owner must deliberately reconcile that rule; this change does not bypass or alter branch protection.
 
 ## Current quota exhaustion
+
+On 2026-11-30 the owner reported that Actions quota was exhausted again. Until it is available, keep new work in draft and stack compatible changes, perform proportionate local validation when the environment is available, and record checks that could not run as unverified. Do not dispatch or retry hosted jobs merely to test quota, and do not bypass required checks or alter billing settings. Verify the billing source before attributing the exhaustion to a particular repository.
 
 The owner reported the monthly Actions allotment exhausted while PR #110 was being checked. Preserve the failing records as evidence; do not spend repeated retries on an unchanged quota limit. Continue stacking and validating locally, then run the final batch when quota is restored or the owner chooses a budget change. This process does not reset the allowance or make hosted runners free.
 
