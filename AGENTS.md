@@ -96,6 +96,8 @@ The next stacked candidate in draft PR #116 (following #110, merged through #109
 
 # Actions spending and stacked work
 
+For every future change, use the existing local-first, draft-and-stack CI model by default. If Actions quota is exhausted, keep work in draft, do not dispatch or retry hosted jobs, and report unrun checks as unverified. Run only checks justified by the change locally, then complete the release gate for the final commit when quota is available. Do not change budgets, bypass required checks, or treat skipped jobs as passes.
+
 Keep active development PRs in draft and stack related increments into the current integration PR where practical. Draft conversion cancels superseded CI; draft pushes skip runner jobs. Validate locally and record the exact commit/results. Mark ready once the batch is complete and Actions quota is available; ready PR pushes run validation plus the browser smoke suite (`test/browser/smoke-suite.txt`), so return to draft before further iterative work. The full browser suite runs only with the `full-ci` label or a manual CI run; run it locally first with `node tools/run_browser_suite.mjs --suite full --serve --keep-going` and record the report. Never treat quota failures or skipped checks as passing. CI already covers MCP; dispatch the separate isolated pilot workflow only when its downloadable artifact is needed. See docs/actions-cost-control.md. Do not change spending limits, bypass branch protection, or deploy as part of CI cost optimization.
 
 Auto Pack (in #136) cartons use their saved anchored fold route and require regeneration when product placement or fitted dimensions change.
