@@ -87,7 +87,7 @@ export function FormShell (triangles, draft, options = {})
     const review = rounding ? SlopeLimit (rounding.top, grid, Number.isFinite (slope) ? slope : Infinity) : top;
     if (rounding) { for (let k = 0; k < review.length; k++) { review[k] = Math.min (achieved, Math.max (0, review[k])); } }
     progress ('thickness', 0.7); const bottom = OffsetDown (review, grid, draft.thicknessMm);
-    if (features.lugs.length && Number.isFinite (slope)) { features.lugs = ApplyLugs (top, grid, features.lugs, achieved, slope); if (rounding) { ApplyLugs (review, grid, features.lugs, achieved, slope); } }
+    if (features.lugs.length && Number.isFinite (slope)) { const lugFit = { rimMm : edge + 2, minRadiusMm : edgeMin }; features.lugs = ApplyLugs (top, grid, features.lugs, achieved, slope, lugFit); if (rounding) { ApplyLugs (review, grid, features.lugs, achieved, slope, lugFit); } }
     // Pockets that open into one another once rounded count as one pocket (the rules then apply to the combined cavity).
     const reviewPockets = rounding ? PocketMetrics (review, grid, achieved - Math.max (0.5, rounding.maxUsedMm)) : pockets;
     progress ('meshing', 0.85); const surfaces = { top : review, bottom }, display = DisplaySurfaces (grid, surfaces), component = AdaptiveShellMesh (display.grid, display.surfaces, origin, options.id || 'pulp-tray', grid.toleranceMm, Math.max (0.5, draft.thicknessMm / 2));
