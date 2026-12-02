@@ -120,3 +120,8 @@ See the [researched implementation plan](../../docs/3dstudio-advanced-modeling-p
 for profile/extrude/revolve tools, exact CAD finishing, freeform modeling and
 editable intro assemblies. It distinguishes current capabilities from proposed
 work and keeps new tools on this module's shared UI/agent transaction boundary.
+
+The plan tracks M0–M6 goals and UI/UX development. Each milestone requires
+independent build/interface and performance reviews at design and implementation
+stages; see the [review protocol](../../docs/3dstudio-milestone-reviews.md)
+for workloads, measurement definitions and the evidence template.

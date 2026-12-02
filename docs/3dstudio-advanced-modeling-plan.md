@@ -1,6 +1,6 @@
 # 3Dstudio advanced modeling: research and implementation plan
 
-Research date: 2026-12-02. Status: proposed work; this document adds no runtime capability or dependency.
+Research and milestone-plan date: 2026-12-02. Status: proposed work; this document adds no runtime capability or dependency. The milestone goals, UI/UX process and independent review protocol were added after the initial research review.
 
 Baseline inspected: Auto3D main `4d99dd972dc49d52d325a5a132f13310b1761cff` (merged #174): Auto3D 1.0.0 / 3Dstudio 0.1.0 / Primary Products 0.19.0 / Packaging 1.18.0 / Molded Pulp 0.4.0. Upstream documentation and source were reviewed; comparative performance, browser compatibility and new kernel operations were not benchmarked.
 
@@ -17,6 +17,27 @@ Keep Three.js for display and Manifold for committed mesh solids. Introduce a na
 **First build batch:** semantic selection and preview transactions, a versioned profile node, rectangle/circle/polyline profiles, bounded SVG contour import, extrusion and revolution, editable dimensions, and full UI/MCP/save/Undo coverage. It can use the already pinned Manifold engine. Run the exact-CAD feasibility spike alongside this work without making initial profile tools depend on it.
 
 This supersedes the unimplemented architecture in [the November primitive research](primitive-solid-editing-research.md), especially its proposed separate `modules/solid-modeling`. The delivered solid module is `modules/3dstudio`; keep it compartmentalized.
+
+## Program goals and milestone ownership
+
+The goal is a modeling system where a person or an agent can create a custom part, change its construction later, reuse it in an assembly and present/export the result without losing the source design. Milestone IDs below are stable; batches A–F remain the technical work breakdown.
+
+| Goal | Observable success measure |
+| --- | --- |
+| **G1 — create useful custom shapes** | Profile-based flange, revolved bottle/shaft and patterned housing fixtures can be created, dimensioned, changed and reopened through both the UI and typed commands. |
+| **G2 — retain editable intent** | Every shipped feature retains its parameters and dependencies. Accepted fixtures survive earlier-step edits, suppression, rollback/resume, Undo/Redo and save/reopen; unresolved references are reported rather than silently retargeted. |
+| **G3 — equal access for users and agents** | Every new user-facing action has a documented shared command; interaction-only commands explicitly report required interaction. UI and MCP runs produce equivalent authored outcomes, including errors, cancellation and read-only behavior. |
+| **G4 — responsive, bounded work** | Each milestone meets its calibrated fixture/device performance budgets, cancels safely, stays within declared geometry/memory limits and leaves navigation usable during computation. |
+| **G5 — preserve product quality** | Supported edits retain materials, label regions and component identity. Exact, mesh and presentation outputs state their capabilities; geometry/export fixtures verify dimensions, walls and surface mapping. |
+| **G6 — deliver a real editable demonstration** | The motor → protective pulp → carton scene uses saved model recipes and actual module services, can be edited by user or agent, and exports reproducible video. |
+| **G7 — keep delivery sustainable** | Independent module builds/boundary checks remain valid. Related work is batched in draft PRs, evidence names exact commits, and paid CI is reserved for the required release checks. |
+
+Assign an implementation owner and two independent review roles to **every milestone**:
+
+- **Build and interface reviewer:** reviews architecture, module boundaries, user workflow, accessibility, agent contracts and UI/MCP parity.
+- **Performance reviewer:** defines/calibrates fixtures and budgets, reviews the execution design, and independently checks measured latency, responsiveness, memory, cancellation and cost evidence.
+
+The reviewers are separate from each other and from the implementation owner. Assign or resume agents in these roles when work starts and again for the implementation exit review; a completed planning-agent task is not an ongoing monitor. Internal review does not introduce a new user approval step. Detailed responsibilities, findings severity and the reusable evidence record are in [Milestone review protocol](3dstudio-milestone-reviews.md).
 
 ## What is already available
 
@@ -139,6 +160,29 @@ The expanded view pairs profile/sketch editing with the normal perspective viewe
 
 Start simple profiles with direct dimensions and construction helpers. A full constraint solver adds coincident/tangent/parallel/perpendicular/equal/distance/angle relations, degrees of freedom, conflicting constraints and drag behavior in a later increment. Reuse the host CAD layer system through a neutral contour adapter; a printable label layer is not automatically a solid-modeling sketch.
 
+## UI/UX development and review
+
+Develop the interface and command contract together for each milestone, before polishing the final visuals. Reuse the shared module shell, cyan design treatment, typography, unit controls and existing scene navigation.
+
+| Stage | Required development artifact | Reviewer check |
+| --- | --- | --- |
+| **Define the task** | One primary user journey and its command-only equivalent; supported input/output representations; success, recovery and non-goals | The outcome solves the milestone goal and has a clear place in Studio. Agents can discover it without DOM inspection. |
+| **Design the interaction** | Annotated minimal/expanded/narrow-screen layouts; selection and history states; field/gesture/keyboard behavior; command schemas and example results | Tools are discoverable, dimensions/units unambiguous, and mode/source/preview/committed state distinguishable. |
+| **Prototype the difficult state** | Interactive prototype or focused vertical slice for selection, live editing, dependency errors, expensive operations or conversion boundaries | Review the real interaction when available; static mockups alone cannot pass the implementation gate. |
+| **Implement the shared service** | UI and MCP wired to the same transaction; accessible controls; persistent authoring state; bounded async operations | No duplicate geometry path, hidden DOM dependency, stale mutation or extra Generate/Apply step for editing the selected object. |
+| **Review and repair** | Task walkthrough, command transcript, state/viewport captures, findings with severity, and targeted retest evidence | Reproduce the workflow, repair blocking findings and check the candidate commit again. |
+| **Close the milestone** | User/agent outcome comparison, geometry/persistence evidence and both reviewers' verdicts | Mark complete only when the scoped milestone passes; unmeasured or untested paths stay pending or explicitly deferred. |
+
+Every tool design must cover: empty scene; no/unsupported/multiple selection; editing; invalid input; preview queued/running/valid; committing; completed; cancelled; failed; stale source/revision; unavailable backend; and read-only access. Mark genuinely inapplicable states with a reason. Busy states distinguish known progress from indeterminate work; an accepted request is not a finished model.
+
+For numeric edits, retain partially typed values such as a decimal point without changing them underneath the user. Preview valid edits with bounded coalescing; Enter or gesture completion commits once to the selected object's existing identity. Never require regeneration of a second model for a parameter edit. Define the commit trigger for each new creation operation separately.
+
+Keyboard and touch behavior are part of the design: visible focus, labeled controls and errors, keyboard-accessible parameter/history/selection alternatives, no hover-only actions, and predictable Enter/Escape behavior. Delete and scene shortcuts must not fire while typing. Use a background-aware selection outline and text/status indicators as well as color. Check contrast, zoom, narrow layouts, touch target spacing and reduced-motion preferences; do not claim an accessibility audit from screenshots alone.
+
+Define what happens to drafts and pending work on minimize, close, selection change and document/account switch. The minimum guarantee is no hidden commit or lost committed model, no stale async replacement, and restored navigation/focus. Preserve camera/selection during ordinary live edits. Clearly distinguish a Studio copy from a linked source, an exact body from an explicitly baked mesh, and a presentation cutaway from a geometric cut.
+
+The build/interface reviewer exercises each milestone's primary task once through the UI and once through commands at implementation exit. Compare normalized authored structure/parameters, semantic references, measurements, material/label roles, history and reopened results; exclude generated IDs/timestamps when they are intentionally different. Screenshot similarity alone is insufficient. If no representative human usability session has occurred, label the evidence as an agent walkthrough rather than human user validation.
+
 ## Agent interface
 
 Extend the existing `studio.*` registry. The names below are proposals, not commands available today:
@@ -180,7 +224,37 @@ The current animation macro recorder excludes creation/deletion/material/procedu
 
 **Flagship acceptance scene:** a human and an agent each build the same motor assembly, change shaft diameter and fin count, reopen the saved session, generate protective pulp and an Auto Pack carton, then export an exploded/reassembled/cutaway video. All authored source dimensions remain editable. Packaging/Pulp retain their module-owned geometry and engineering checks.
 
-## Delivery sequence
+## Milestones, goals and exit evidence
+
+All milestones below are **planned** as of 2026-12-02. This planning update records review of the design, not runtime acceptance, benchmarks or deployment. Move a milestone through `planned → design reviewed → implementing → in review → complete`; record a blocked state with a cause when necessary. “Complete” means the scoped implementation passed its gates, not that it has been released.
+
+| Milestone | Goal and dependency | Demonstrable exit outcome | Evidence required |
+| --- | --- | --- | --- |
+| **M0 — preparation and baseline** | Establish G2/G3/G4/G7 before feature implementation. Exact-kernel research may proceed in parallel. | Agreed task/state matrix, versioned graph/command contracts, supported-device list, reproducible fixtures and calibrated budgets. Both reviewers are assigned. Existing Studio behavior is recorded as the comparison baseline. | Design/architecture review; baseline source/commit, device/browser and raw measurements; fixture manifest; acceptance scripts and review records. Current primitive fixtures provide a starting point, not proof of new operations. |
+| **M1 — editable profiles (A)** | G1/G2/G3; follows M0. | Create an extruded flange with a hole, revolved bottle/shaft and bounded SVG relief. Change the source dimensions after a downstream Boolean; one edit updates the same object. Draft profiles, cancellation, rollback/resume and reopened files behave as specified. | UI and command walkthroughs of all three fixtures; typed profile/solid validation; units/origin checks; Undo/reopen and stale-result tests; measured preview/commit behavior. |
+| **M2 — patterns and safe reuse (B)** | G1/G2/G3/G5; follows M1. | Mirror and linear/radial patterns remain editable. Build a housing with fins and mounting holes; make an explicit supported Primary/import component copy without changing its source. Labels intersecting unsupported edits are protected. | Pattern count/spacing changes; semantic-reference and duplicate isolation checks; source-copy/material/label evidence; UI/MCP outcomes and bounded assembly measurements. |
+| **M3 — exact solid finishing (C)** | G2/G4/G5; spike can run alongside M1; shipping requires M1 and a selected validated backend. | On supported exact fixtures, edit fillets/chamfers and wall thickness, reopen the recipe, export STEP and independently reimport it with correct dimensions and solid structure. Invalid offsets/radii fail without corrupting the previous body. | M3a backend comparison/decision and M3b implementation reviews; wall/radius/STEP fixtures; persistent-reference failures; capabilities and remote-job consent/ownership/cancel evidence where applicable. |
+| **M4 — curved and controlled shapes (D)** | G1/G4/G5. **M4a mesh deformers** follow M1; **M4b exact sweep/loft/constraints** follows M3. | Bend/twist/taper coarse geometry with bounded refinement; sweep a handle and loft a shoulder with stable section correspondence. Invalid paths, conflicting constraints and unsupported label mappings are recoverable. | Separate M4a/M4b status and reviews; coarse-box bend/path/loft/constraint fixtures; self-intersection checks; CPU/preview/export agreement and resource limits. Neither lane waits for the other unnecessarily. |
+| **M5 — editable intro assembly (E)** | G3/G6; follows M2, with existing finishes first and M3/M4 refinements later. | Human-facing and command-only workflows create the motor recipe, change shaft size/fin count, invoke actual Pulp/Packaging services, save/reopen and export an exploded/reassembled/cutaway video. | Module handoff and identity evidence; timeline seeks in arbitrary order; cancellation; declared-resolution video frames/duration and resource measurements. Record agent walkthrough separately from any human usability test. |
+| **M6 — freeform mesh editing (F)** | G1/G2/G4/G5; follows the M1/M2 history/selection foundation and an approved cage design. | Edit an enclosure control cage using face/edge operations, symmetry and subdivision; change earlier edits and reopen it. **M6a cage editing** is the first release slice; **M6b sculpt/remesh/SDF** needs a separate capability decision and review. | Cage/topology/UV fixtures; explicit bake and stale-reference behavior; per-level output budgets; interaction/export measurements. Optional Blender work requires its own measured job contract before being included. |
+
+Milestone dates and effort estimates are set after M0 and the exact-CAD spike, against available implementation capacity. Do not equate a draft PR, a successful preview or a skipped workflow with milestone completion. For a partial release, name the shipped sub-milestone and retain the remainder as planned; do not mark its parent complete.
+
+### Required review at each milestone
+
+| Milestone | Build, UI/UX and agent review focus | Performance review focus |
+| --- | --- | --- |
+| **M0** | Validate the plan, module boundaries, task/state matrix, command discovery, accessible alternatives and evidence format. | Establish named hardware/browser cohorts, fixed fixtures, cold/warm timing definitions, geometry limits and budgets before results are judged. |
+| **M1** | Profile versus solid mode, dimension entry, contour holes, selected-object live updates, draft preservation and equivalent UI/MCP errors/history. | Profile parsing, first worker load, warm preview/commit, input responsiveness, latest-preview cancellation and repeated edit/reopen memory. |
+| **M2** | Pattern source/instance identity, local/world units, source-copy explanation, labeling protection and nonambiguous agent selectors. | Count/complexity growth, partial rebuild/cache behavior, picking/navigation, material payloads and output-limit rejection. |
+| **M3** | Exact/mesh capabilities, edge references, invalid radii/walls, STEP meaning, backend unavailable states and explicit remote operations. | Kernel cold load, valid and failure cases, topology mapping/tessellation, native/queue/transfer separation, cancellation and exact export round trips. |
+| **M4** | Deformer frame/falloff, coarse-mesh feedback, path/section order, solver conflicts and recoverable self-intersection. | Refinement growth, warp/solver/sweep/loft timing, interactive dragging, CPU/GPU agreement and limit enforcement in each lane. |
+| **M5** | Recipe parameters, cross-module ownership, sequence editing, interruption, presentation-versus-solid cutaway and deterministic commands. | Timeline seeks/frame pacing, export throughput/memory, precomputation/cache limits, cancellation and reproducible frame sampling. |
+| **M6** | Cage/output distinction, component selection, symmetry, topology changes, UV loss prevention and explicit bake/reselection flows. | Picking/soft selection, edit/subdivision growth, worker/cache/memory plateau, remesh boundaries and optional remote cost. |
+
+For every row, conduct a **design review before implementation** and an **implementation review on the candidate commit**. Review sub-milestones independently when delivered separately. Performance review applies to failed and cancelled operations as well as successful examples.
+
+## Technical delivery batches
 
 | Batch | Deliverable | Dependencies and acceptance |
 | --- | --- | --- |
@@ -199,7 +273,7 @@ Compare the native companion, OpenCascade.js/Replicad and occt-wasm using the sa
 
 Measure cold load, warm preview/commit latency, memory high-water mark, repeated edits/cancellation, browser support, error serialization, topology reference evolution, material region mapping and STEP round trips. Include near-tangent cuts, tiny/large radii, thin walls and failed offsets. Verify worker disposal and recovery.
 
-Proposed responsiveness targets for agreed reference hardware: simple drag previews around 100–150 ms, ordinary bounded local commits below 1–2 seconds; larger exact jobs remain asynchronous with progress/cancel. These are targets to measure, not promises. Set realistic operation limits after results. Browser threading/cross-origin isolation must be tested against existing authentication, asset and embed behavior before enabling it.
+Use the [performance targets and measurement protocol](3dstudio-milestone-reviews.md#performance-baseline-and-measurement) to distinguish input acknowledgement, preview, commit and remote-job latency. M0 establishes existing-path baselines; this spike calibrates new exact-operation budgets. Targets remain proposals until measured on named fixtures/devices. Browser threading/cross-origin isolation must be tested against existing authentication, asset and embed behavior before enabling it.
 
 ### Quality gates across all batches
 
@@ -215,7 +289,8 @@ Likely implementation files: `modules/3dstudio/src/{definition,kernel,workerclie
 
 ## Decisions retained for the next build
 
-- The next product increment is **profile-based modeling in the existing 3Dstudio module**.
+- Complete **M0 task/contract and performance-baseline preparation**, then build **M1 profile-based modeling in the existing 3Dstudio module** as the first runtime increment.
+- Assign separate build/interface and performance review agents at design and implementation gates for every milestone; record evidence and verdicts against the candidate commit.
 - Manifold remains the mesh-solid engine. Exact CAD is an additional capability selected after the spike.
 - Direct mesh manipulation, exact CAD and presentation effects share object identity/history contracts but keep their representations explicit.
 - No arbitrary agent code execution, silent source baking, duplicate CAD editor, duplicate animation clock or separate solid-modeling module.
