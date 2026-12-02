@@ -392,13 +392,15 @@ export class PackagingWorkspace
         if (editor.document !== target) { throw new Error ('The workspace changed before generating packaging.'); }
         if (target.objects.length >= 1000) { throw new Error ('Session has reached the 1000 object limit.'); }
         const unit = target.objects.length ? target.model.GetUnit () : Unit.Millimeter;
-        // Validate geometry and units before changing the scene or profile.
-        const profile = this.GenerationProfile (data, dimensional); const model = PackagingModel (module.CreateFefcoBox (data, profile), unit);
         const before = target.packaging; const previous = editor.selected;
+        const owner = editor.website.auth?.user?.id;
         editor.busy = true; editor.RefreshButtons?.(); editor.Status ('Generating FEFCO ' + data.code + '…');
         let object;
         try {
-            await new Promise (resolve => setTimeout (resolve, 20));
+            await new Promise (resolve => setTimeout (resolve, 32));
+            if (editor.document !== target || editor.website.auth?.user?.id !== owner || editor.website.accountReady === false || editor.readOnly) { throw new Error ('The workspace changed before generating packaging.'); }
+            const profile = this.GenerationProfile (data, dimensional);
+            const model = PackagingModel (module.CreateFefcoBox (data, profile), unit);
             object = target.AddImported (model, profile.name); object.source = 'FEFCO ' + data.code; object.packagingProfile = profile; object.userData._auto3dFefco = JSON.stringify (data); target.packaging = profile;
             const index = target.objects.indexOf (object); editor.selected = object;
             await editor.Render (true);

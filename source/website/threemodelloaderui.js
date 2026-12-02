@@ -27,13 +27,13 @@ export class ThreeModelLoaderUI
                 this.CloseDialogIfOpen ();
                 callbacks.onStart ();
                 progressDialog = new ProgressDialog ();
-                progressDialog.Init ('Uploading models…');
+                progressDialog.Init ('Reading model files…');
                 progressDialog.Open ();
             },
             onFileListProgress : (current, total) => {
             },
             onFileLoadProgress : (current, total) => {
-                progressDialog.SetText ('Uploading models… ' + current + ' / ' + total + ' files');
+                progressDialog.SetText ('Reading model files… ' + current + ' / ' + total + ' files');
             },
             onSelectMainFile : (fileNames, selectFile) => {
                 progressDialog.Close ();
@@ -48,6 +48,10 @@ export class ThreeModelLoaderUI
             onVisualizationStart : () => {
                 progressDialog.SetText ('Preparing model display…');
             },
+            onModelParsed : callbacks.onParsed ? (importResult) => {
+                progressDialog.Close ();
+                callbacks.onParsed (importResult);
+            } : undefined,
             onModelFinished : (importResult, threeObject) => {
                 progressDialog.Close ();
                 callbacks.onFinish (importResult, threeObject);

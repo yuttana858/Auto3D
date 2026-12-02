@@ -56,6 +56,8 @@ export class PrimaryProductsWorkspace
         let object, calloutsAdded = false, restoreDimensions = null;
         try {
             const module = await this.load (); unchanged ();
+            editor.Status?.('Generating product geometry…');
+            await new Promise (resolve => setTimeout (resolve, 32)); unchanged ();
             const unit = target.objects.length ? previousUnit : Unit.Millimeter;
             const geometry = module.CreatePrimaryProduct (definition.draft);
             const model = PrimaryProductModel (geometry, unit, definition.artwork || [], panel.artwork?.resources);

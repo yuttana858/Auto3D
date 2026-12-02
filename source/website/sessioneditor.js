@@ -561,34 +561,91 @@ export class SessionEditor
     AddModel () { if (this.readOnly) { return; } this.replaceTarget = null; this.website.OpenFileBrowserDialog (); }
     UpdateModel (object = this.selected) { if (!this.readOnly && object) { this.replaceTarget = object; this.website.OpenFileBrowserDialog (); } }
     OpenSessionFile () { if (!this.readOnly) { this.sessionInput.click (); } }
-    async OpenArchiveFile (file) { return this.OpenArchive (await file.arrayBuffer (), false); }
-
-    async Import (result, disposableObject)
+    async OpenArchiveFile (file)
     {
-        const files = this.website.modelLoaderUI.GetImporter ().GetFileList ().GetFiles ().filter ((file) => file.content).map ((file) => ({ name : file.name, buffer : file.content }));
-        const extension = result.mainFile.split ('.').pop ().toLowerCase ();
-        if (extension === 'glb' || extension === 'gltf') { result.model.SetUnit (Unit.Meter); result.model.materials.forEach ((material, index) => { material.gltfMaterialIndex = index; }); }
-        const target = this.replaceTarget; this.replaceTarget = null;
-        const object = this.document.AddImported (result.model, result.mainFile, result.upVector);
-        if (extension === 'glb' || extension === 'gltf') { object.animationAsset = { main : result.mainFile, files }; }
-        if (target && this.document.objects.includes (target)) {
-            Object.assign (object, TransformState (target), { id : target.id, name : target.name, visible : target.visible, userData : { ...(target.userData || {}) }, castShadow : target.castShadow !== false, receiveShadow : target.receiveShadow !== false }); this.document.ApplyTransform (object);
-            const index = this.document.objects.indexOf (target); this.document.Remove (target);
-            this.history.Push ({ undo : async () => { this.document.Remove (object); this.document.Restore (target, index); this.selected = target; await this.Render (); }, redo : async () => { this.document.Remove (target); this.document.Restore (object, index); this.selected = object; await this.Render (); } });
-        } else {
-            const index = this.document.objects.indexOf (object); this.history.Push ({ undo : async () => { this.document.Remove (object); this.selected = null; await this.Render (); }, redo : async () => { this.document.Restore (object, index); this.selected = object; await this.Render (); } });
+        const document = this.document;
+        const owner = this.website.auth?.user?.id;
+        this.busy = true;
+        try {
+            this.RefreshButtons ();
+            this.Status ('Reading saved session…');
+            const buffer = await file.arrayBuffer ();
+            this.Status ('Unpacking saved session…');
+            await new Promise (resolve => setTimeout (resolve, 32));
+            if (this.document !== document || this.website.auth?.user?.id !== owner || this.website.accountReady === false) { throw new Error ('The workspace changed while opening the saved session.'); }
+            return await this.OpenArchive (buffer, false);
+        } finally {
+            this.busy = false;
+            this.RefreshButtons ();
         }
-        // The importer preview is replaced by a scene conversion; free its GPU allocations.
-        disposableObject.traverse ((item) => { if (item.geometry) { item.geometry.dispose (); } if (item.material) { (Array.isArray (item.material) ? item.material : [item.material]).forEach ((material) => material.dispose ()); } });
-        this.selected = object; await this.Render (true); this.Status ((target ? 'Updated ' : 'Added ') + object.name + ' · ' + this.document.objects.length + ' object(s)');
+    }
+
+    async Import (result)
+    {
+        const document = this.document, owner = this.website.auth?.user?.id;
+        const previous = this.selected;
+        const target = document.objects.includes (this.replaceTarget) ? this.replaceTarget : null;
+        this.replaceTarget = null;
+        const targetIndex = target ? document.objects.indexOf (target) : -1;
+        let object = null, removedTarget = false;
+        const stillCurrent = () => this.document === document && this.website.auth?.user?.id === owner && this.website.accountReady !== false && !this.readOnly;
+        this.busy = true;
+        try {
+            this.RefreshButtons ();
+            this.Status ('Adding model to the session…');
+            await new Promise (resolve => setTimeout (resolve, 32));
+            if (!stillCurrent ()) { throw new Error ('The workspace changed while adding the model.'); }
+            const extension = result.mainFile.split ('.').pop ().toLowerCase ();
+            const gltf = extension === 'glb' || extension === 'gltf';
+            if (gltf) {
+                result.model.SetUnit (Unit.Meter);
+                result.model.materials.forEach ((material, index) => { material.gltfMaterialIndex = index; });
+            }
+            object = document.AddImported (result.model, result.mainFile, result.upVector);
+            if (gltf) {
+                const files = this.website.modelLoaderUI.GetImporter ().GetFileList ().GetFiles ().filter (file => file.content).map (file => ({ name : file.name, buffer : file.content }));
+                object.animationAsset = { main : result.mainFile, files };
+            }
+            if (target) {
+                Object.assign (object, TransformState (target), { id : target.id, name : target.name, visible : target.visible, userData : { ...(target.userData || {}) }, castShadow : target.castShadow !== false, receiveShadow : target.receiveShadow !== false });
+                document.ApplyTransform (object);
+                document.Remove (target);
+                removedTarget = true;
+            }
+            this.selected = object;
+            await this.Render (true);
+            if (!stillCurrent ()) { throw new Error ('The workspace changed while displaying the model.'); }
+            const index = target ? targetIndex : document.objects.indexOf (object);
+            this.history.Push ({
+                undo : async () => { document.Remove (object); if (target) { document.Restore (target, targetIndex); } this.selected = target; await this.Render (); },
+                redo : async () => { if (target) { document.Remove (target); } document.Restore (object, index); this.selected = object; await this.Render (); }
+            });
+            this.Status ((target ? 'Updated ' : 'Added ') + object.name + ' · ' + document.objects.length + ' object(s)');
+        } catch (error) {
+            if (object) {
+                document.Remove (object);
+                if (removedTarget) { document.Restore (target, targetIndex); }
+                if (stillCurrent ()) {
+                    this.selected = previous;
+                    try { await this.Render (); } catch { /* Report the original import failure. */ }
+                }
+            }
+            throw error;
+        } finally {
+            this.busy = false;
+            this.RefreshButtons ();
+        }
     }
 
     async Render (fit = false, beforeDisplay = null)
     {
         this.website.viewModes?.Restore (); this.timeline.Stop (); this.packaging.presentation?.Clear (); this.DisposeModelPreview ();
-        this.busy = true; this.controls.detach (); this.players.forEach ((player) => player.Dispose ()); this.players = [];
+        this.busy = true; this.RefreshButtons ();
+        this.Status ('Preparing scene display…');
+        this.controls.detach (); this.players.forEach ((player) => player.Dispose ()); this.players = [];
         try {
             if (!this.document.objects.length) { this.selectionBox.visible = false; this.DisposeModelPreview (); this.website.ClearModel (); this.website.SetUIState (1); this.RefreshUI (); return; }
+            await new Promise (resolve => setTimeout (resolve, 32));
             const output = new ModelToThreeConversionOutput ();
             const root = await new Promise ((resolve, reject) => ConvertModelToThreeObject (this.document.model, new ModelToThreeConversionParams (), output, { onTextureLoaded : () => this.website.viewer.RequestRender (), onModelLoaded : resolve, onError : reject })).catch (error => { output.objectUrls.forEach (URL.revokeObjectURL); throw error; });
             for (let index = 0; index < this.document.objects.length; index++) {
@@ -606,9 +663,16 @@ export class SessionEditor
             this.website.navigator.Clear ();
             this.website.SetUIState (2);
             this.website.OnModelLoaded ({ model : this.document.model, mainFile : this.document.name, usedFiles : this.document.objects.map ((object) => object.source), missingFiles : [] }, root, fit);
-            this.document.objects.forEach ((object) => {
-                let index = 0; this.document.model.EnumerateMeshInstances ((instance) => { if (this.document.Owner (instance) === object) { if (object.hiddenParts?.includes (index)) { this.website.navigator.ToggleMeshVisibility (instance.id); } index++; } });
-            });
+            if (this.document.objects.some (object => object.hiddenParts?.length)) {
+                const indexes = new Map ();
+                this.document.model.EnumerateMeshInstances (instance => {
+                    const owner = this.document.Owner (instance);
+                    if (!owner?.hiddenParts?.length) { return; }
+                    const index = indexes.get (owner) ?? 0;
+                    if (owner.hiddenParts.includes (index)) { this.website.navigator.ToggleMeshVisibility (instance.id); }
+                    indexes.set (owner, index + 1);
+                });
+            }
             if (this.objectUrls) { this.objectUrls.forEach (URL.revokeObjectURL); } this.objectUrls = output.objectUrls;
             this.website.sidebar.detailsPanel.modelFormat = 'SESSION';
             this.website.UpdateMeshesVisibility ();

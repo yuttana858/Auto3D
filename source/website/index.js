@@ -111,7 +111,7 @@ export function StartWebsite ()
         website.accountAdmin = new AccountAdmin (website.auth);
         website.authPanel = new AuthPanel (website.auth, website.accountAdmin); website.authPanel.recovery = recovery;
         let welcomeComplete = false;
-        const refreshAccount = () => { if (welcomeComplete && document.visibilityState === 'visible') { website.auth.Restore ().catch (() => {}); } };
+        const refreshAccount = () => { if (welcomeComplete && !website.auth.user && document.visibilityState === 'visible') { website.auth.Restore ().catch (() => {}); } };
         document.addEventListener ('visibilitychange', refreshAccount);
         window.setInterval (refreshAccount, 240000);
         website.commands = CreateAgentCommands (website);

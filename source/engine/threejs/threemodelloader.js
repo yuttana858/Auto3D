@@ -52,6 +52,12 @@ export class ThreeModelLoader
                 }
             },
             onImportSuccess : (importResult) => {
+                if (callbacks.onModelParsed) {
+                    this.inProgress = false;
+                    this.defaultMaterials = null;
+                    callbacks.onModelParsed (importResult);
+                    return;
+                }
                 callbacks.onVisualizationStart ();
                 let params = new ModelToThreeConversionParams ();
                 params.forceMediumpForMaterials = this.hasHighpDriverIssue;
