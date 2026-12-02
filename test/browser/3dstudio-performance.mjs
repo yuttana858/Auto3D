@@ -31,7 +31,7 @@ function Summary (values)
 {
     const sorted = [...values].sort ((a, b) => a - b), count = sorted.length;
     return {
-        count, medianMs: count ? sorted[Math.floor (count / 2)] : null,
+        count, medianMs: count ? (count % 2 ? sorted[Math.floor (count / 2)] : (sorted[count / 2 - 1] + sorted[count / 2]) / 2) : null,
         p95Ms: count >= 20 ? sorted[Math.ceil (count * .95) - 1] : null,
         maximumMs: count ? sorted[count - 1] : null,
         p95Status: count >= 20 ? 'nearest-rank; inspect raw samples and noise' : 'not reported for fewer than 20 samples'
@@ -69,7 +69,7 @@ const report = {
     startedAt: new Date ().toISOString (), config, fixtureVersion: StudioFixtureVersion, fixtures,
     source: { commit: Git ('rev-parse', 'HEAD'), branch: Git ('branch', '--show-current'), dirty: Git ('status', '--porcelain') },
     host: { node: process.version, platform: os.platform (), release: os.release (), architecture: os.arch (), cpu: os.cpus ()[0]?.model || null, logicalCpus: os.cpus ().length, totalMemoryBytes: os.totalmem () },
-    samples: { workerCold: [], workerWarm: {}, fullApp: [], liveInput: [], stress: [] },
+    samples: { workerCold: [], workerWarm: {}, fullApp: [], liveInput: [], naturalDebounceInput: [], stress: [] },
     resources: [], requests: [], workers: [], errors: [],
     limitations: [
         'Managed/cloud results and software rendering do not establish physical laptop or touch-device budgets.',
@@ -86,7 +86,6 @@ let browser = null, context = null, page = null, totalTimer = null;
 const network = [], workerEvents = [], pageErrors = [];
 const isStudioAsset = url => /\/3dstudio\/(?:3dstudio\.(?:module|worker)\.js|manifold\.wasm)(?:[?#]|$)/.test (url);
 const isStudioWorker = url => /3dstudio\.worker\.js|studio-benchmark-worker/.test (url);
-const browserWorkers = new Map ();
 function Bounded (promise, label, timeout = 60000)
 {
     let timer;
@@ -144,13 +143,14 @@ async function Run ()
     page.on ('worker', worker => {
         if (!isStudioWorker (worker.url ())) { return; }
         const entry = { id: workerEvents.length + 1, url: worker.url (), openedAt: new Date ().toISOString (), closedAt: null };
-        workerEvents.push (entry); browserWorkers.set (worker, entry);
+        workerEvents.push (entry);
         worker.on ('close', () => { entry.closedAt = new Date ().toISOString (); });
     });
     await InstallMocks ();
     await page.goto (config.url);
     await page.waitForFunction (() => window.Auto3D && !document.body.classList.contains ('auth_locked'));
     report.application = await Command ('app.version.inspect');
+    assert.equal ((await Command ('scene.inspect')).objects.length, 0, 'benchmark starts in an empty isolated scene');
     const initial = { requests: [...network], workers: [...workerEvents] };
     assert.equal (initial.requests.filter (item => /manifold\.wasm|3dstudio\.worker\.js/.test (item.url)).length, 0, 'Studio kernel is not requested while closed');
     assert.equal (initial.workers.length, 0, 'Studio worker is not created while closed');
@@ -266,7 +266,9 @@ async function Run ()
         if (!resource) { throw new Error ('Could not find the actual built Studio module URL.'); }
         return resource.name;
     });
-    const workerUrl = new URL ('./3dstudio.worker.js', moduleUrl).href;
+    const workerAddress = new URL ('./3dstudio.worker.js', moduleUrl);
+    workerAddress.search = new URL (moduleUrl).search;
+    const workerUrl = workerAddress.href;
     report.assets = { moduleUrl, workerUrl, fixtureUrl, localHashes: {} };
     for (const relative of ['build/website/3dstudio/3dstudio.module.js', 'build/website/3dstudio/3dstudio.worker.js', 'build/website/3dstudio/manifold.wasm', 'build/website/o3dv.website.min.js']) {
         try { const bytes = await readFile (relative); report.assets.localHashes[relative] = { bytes: bytes.length, sha256: createHash ('sha256').update (bytes).digest ('hex') }; }
@@ -418,9 +420,11 @@ async function Run ()
         if (iteration >= 0) { report.samples.fullApp.push ({ action: 'warm-box-height-edit', sample: iteration, ...value.timing }); }
     }
     const field = panel.getByRole ('spinbutton', { name: 'Studio Height', exact: true });
-    for (let sample = 0; sample < Math.min (10, config.samples); sample++) {
-        const height = 20 + sample;
-        await field.fill (String (height)); await field.press ('Enter');
+    for (const mode of ['enter', 'natural-debounce']) {
+      for (let sample = 0; sample < (mode === 'enter' ? config.samples : 3); sample++) {
+        const height = (mode === 'enter' ? 20 : 120) + sample;
+        await field.fill (String (height));
+        if (mode === 'enter') { await field.press ('Enter'); }
         const value = await Bounded (page.evaluate (async ({ height, objectId }) => {
             const probe = window.__studioBench, input = probe.input;
             if (!input) { throw new Error ('Input timing mark is missing.'); }
@@ -438,14 +442,21 @@ async function Run ()
                         inputToPaintOpportunityMs: performance.now () - input.at,
                         firstNewRootCpuSubmissionMs: draws.length ? draws[0].at - input.at : null,
                         rootReplacements: probe.rootRevision - input.rootRevision,
-                        includes: 'input event, application debounce/queue and RAF-sampled completion; controller delay may contribute'
+                        includes: 'input event, application scheduling/queue and RAF-sampled completion; controller delay may contribute'
                     };
                 }
                 if (performance.now () >= deadline) { throw new Error ('Live input did not reach the selected solid.'); }
                 await new Promise (resolve => requestAnimationFrame (resolve));
             }
         }, { height, objectId }), 'live field completion');
-        report.samples.liveInput.push ({ sample, heightMm: height, ...value });
+        const rendered = await page.evaluate (() => window.__studioBench.bounds ());
+        assert.ok (Math.abs (rendered.max[1] - rendered.min[1] - height) < .001, 'live field changes rendered height');
+        const afterInput = await Command ('scene.inspect');
+        assert.equal (afterInput.objects.length, 1, 'live editing does not create duplicate objects');
+        assert.equal (afterInput.selectedObjectId, objectId, 'live editing preserves object identity');
+        const bucket = mode === 'enter' ? report.samples.liveInput : report.samples.naturalDebounceInput;
+        bucket.push ({ sample, mode: mode === 'enter' ? 'fill + Enter; debounce flushed' : 'fill only; natural application debounce', heightMm: height, ...value });
+      }
     }
     await Resources ('before-stress');
     const beforeStress = await Command ('studio.inspect', { objectId });
@@ -541,6 +552,9 @@ async function Run ()
     await page.waitForFunction (() => document.querySelector ('.scene_status')?.textContent.startsWith ('Opened '));
     await Command ('object.select', { objectId, single: true });
     assert.deepEqual ((await Command ('studio.inspect', { objectId })).definition, expected);
+    const reopenedBounds = await page.evaluate (() => window.__studioBench.bounds ());
+    assert.ok (Math.abs (reopenedBounds.max[1] - reopenedBounds.min[1] - expected.nodes[0].parameters.heightMm) < .001, 'reopened rendered height');
+    assert.equal ((await Command ('scene.inspect')).objects.length, 1, 'reopen preserves object count');
     report.archive = { bytes: bytes.length, saveUiAndDownloadAndNodeValidationMs: savedAt - saveStarted, reopenUiAndControllerMs: performance.now () - savedAt, authoringPreserved: true };
 
     await page.evaluate (() => {
@@ -595,6 +609,7 @@ async function Run ()
     report.workerColdSummary = Summary (report.samples.workerCold.map (sample => sample.elapsedMs));
     report.fullAppWarmSummary = Summary (report.samples.fullApp.filter (sample => sample.action === 'warm-box-height-edit').map (sample => sample.commandMs));
     report.liveInputSummary = Summary (report.samples.liveInput.map (sample => sample.inputToObservedCommitMs));
+    report.naturalDebounceInputSummary = Summary (report.samples.naturalDebounceInput.map (sample => sample.inputToObservedCommitMs));
     report.sampleQualification = config.samples >= 30 && config.cold >= 5 && config.warmups >= 5 && config.stressCycles >= 50 ? 'configured standard protocol; still requires independent interpretation' : 'reduced smoke configuration; not a complete baseline protocol';
     assert.deepEqual (pageErrors, [], 'application page errors');
     if (report.status === 'running') { report.status = 'completed'; }
