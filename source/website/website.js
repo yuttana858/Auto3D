@@ -539,7 +539,7 @@ export class Website
 
         const candidates = selected.filter ((file) => MultiModelExtensions.has (GetFileExtension (file.name).toLowerCase ()));
         if (!this.sessionEditor.replaceTarget && candidates.length > 1) {
-            this.sessionEditor.Status ('Uploading models… ' + candidates.length + ' selected');
+            this.sessionEditor.Status ('Reading model files… ' + candidates.length + ' selected');
             let imported = 0;
             for (const candidate of candidates) {
                 const importSettings = new ImportSettings ();
@@ -563,19 +563,32 @@ export class Website
 
     LoadModelFromInputFiles (files, settings)
     {
+        if (this.sessionEditor.busy || this.modelLoaderUI.GetModelLoader ().InProgress ()) { return Promise.resolve (false); }
+        const document = this.sessionEditor.document, owner = this.auth?.user?.id;
         return new Promise ((resolve) => {
         this.modelLoaderUI.LoadModel (files, settings, {
             onStart : () =>
             {
                 if (!this.sessionEditor.document.objects.length) { this.SetUIState (WebsiteUIState.Loading); }
-                this.sessionEditor.Status ('Uploading models…');
+                this.sessionEditor.Status ('Reading model files…');
             },
-            onFinish : (importResult, threeObject) =>
+            onParsed : async (importResult) =>
             {
-                this.SetUIState (WebsiteUIState.Model);
-                this.sessionEditor.Run (() => this.sessionEditor.Import (importResult, threeObject)).then (() => resolve (true));
-                let importedExtension = GetFileExtension (importResult.mainFile);
-                HandleEvent ('model_loaded', importedExtension);
+                const editor = this.sessionEditor;
+                try {
+                    if (editor.document !== document || this.auth?.user?.id !== owner) { resolve (false); return; }
+                    if (editor.busy) { throw new Error ('Finish the current operation before importing.'); }
+                    await editor.Import (importResult);
+                } catch (error) {
+                    this.SetUIState (editor.document.objects.length ? WebsiteUIState.Model : WebsiteUIState.Intro);
+                    editor.replaceTarget = null;
+                    this.errorLogs?.Record ('error', 'model import', error.message);
+                    editor.Status ('Import failed. ' + error.message);
+                    resolve (false);
+                    return;
+                }
+                resolve (true);
+                HandleEvent ('model_loaded', GetFileExtension (importResult.mainFile));
             },
             onRender : () =>
             {
@@ -660,7 +673,7 @@ export class Website
             this.UpdateViewport ();
             this.sidebar.UpdateControlsStatus ();
             let modelLoader = this.modelLoaderUI.GetModelLoader ();
-            if (modelLoader.GetDefaultMaterials () !== null) {
+            if (this.model) {
                 ReplaceDefaultMaterialsColor (this.model, this.settings.defaultColor, this.settings.defaultLineColor);
                 modelLoader.ReplaceDefaultMaterialsColor (this.settings.defaultColor, this.settings.defaultLineColor);
             }
@@ -1004,7 +1017,7 @@ export class Website
             onDefaultColorChanged : () => {
                 this.settings.SaveToCookies ();
                 let modelLoader = this.modelLoaderUI.GetModelLoader ();
-                if (modelLoader.GetDefaultMaterials () !== null) {
+                if (this.model) {
                     ReplaceDefaultMaterialsColor (this.model, this.settings.defaultColor, this.settings.defaultLineColor);
                     modelLoader.ReplaceDefaultMaterialsColor (this.settings.defaultColor, this.settings.defaultLineColor);
                 }
