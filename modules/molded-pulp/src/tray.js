@@ -24,10 +24,11 @@ export function DraftSlope (draftDeg) { return draftDeg > 0 ? 1 / Math.tan (draf
 // Inner surface only (features are applied before the offset, see plan.js).
 export function FormTop (field, grid, draft, depth = draft.formDepthMm)
 {
-    const cleared = MinFilterOctagon (InitialSurface (field, grid, depth), grid, draft.clearanceMm), slope = DraftSlope (draft.draftDeg);
+    const initial = InitialSurface (field, grid, depth), cleared = MinFilterOctagon (initial, grid, draft.clearanceMm), slope = DraftSlope (draft.draftDeg);
     const top = SlopeLimit (cleared, grid, slope);
     for (let k = 0; k < top.length; k++) { top[k] = Math.min (depth, Math.max (0, top[k])); }
-    return { top, slope };
+    // cleared: the products grown by the clearance (the plateau elsewhere), the ceiling for floor fillets.
+    return { top, slope, cleared };
 }
 
 export function FormSurfaces (field, grid, draft, depth = draft.formDepthMm)

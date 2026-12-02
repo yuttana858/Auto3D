@@ -119,7 +119,7 @@ describe ('Molded Pulp tray forming', function () {
     const shell = FormShell (SixPack (), draft, { keepSurfaces : true }), plan = PlanTray (SixPack (), draft), component = plan.components[0];
     it ('forms one pocket per can, pulled up to the form depth', () => {
         assert.equal (plan.metrics.pocketCount, 6); assert.equal (plan.metrics.productIslands, 6); assert.equal (plan.metrics.achievedDepthMm, 30); assert.equal (plan.metrics.overallHeightMm, 33);
-        const ys = component.positions.filter ((v, i) => i % 3 === 1); assert.ok (Math.abs (Math.max (...ys) - 30) < 1e-4); assert.ok (Math.abs (Math.min (...ys) + 3) < 1e-3);
+        const ys = component.positions.filter ((v, i) => i % 3 === 1), hi = ys.reduce ((a, v) => Math.max (a, v), -Infinity), lo = ys.reduce ((a, v) => Math.min (a, v), Infinity); assert.ok (Math.abs (hi - 30) < 1e-4); assert.ok (Math.abs (lo + 3) < 1e-3);
     });
     it ('keeps the pocket floor on the product base and opens pockets with draft', () => {
         const top = shell.surfaces.top, g = shell.grid;

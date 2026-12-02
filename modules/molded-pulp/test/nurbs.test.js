@@ -130,7 +130,7 @@ describe ('Molded Pulp Phase 2: lofted pocket walls', function () {
     });
     it ('lofts each pocket wall as one cubic surface within a quarter of the Type 2 tolerance (T1)', () => {
         const draft = { ...DefaultPulpDraft ('type2'), formDepthMm : 35, ribs : 'off', lugs : 'off' }, shell = FormShell (SixPack (86, 96), draft, { keepSurfaces : true });
-        const result = LoftPocketWalls (shell.grid, shell.surfaces.top, { depthMm : shell.metrics.achievedDepthMm, wallToleranceMm : 0.25 * PulpTypes.type2.toleranceMm });
+        const result = LoftPocketWalls (shell.grid, shell.formed, { depthMm : shell.metrics.achievedDepthMm, wallToleranceMm : 0.25 * PulpTypes.type2.toleranceMm });
         assert.equal (result.ok, true, result.reason); assert.equal (result.walls.length, 6); assert.deepEqual (result.merges, []);
         assert.ok (result.maxDistanceMm <= 0.3125, 'max ' + result.maxDistanceMm); assert.ok (result.controls < 1000, result.controls + ' controls vs ' + shell.grid.n ** 2 + ' per Phase 1 face');
         for (const wall of result.walls) {
@@ -141,7 +141,7 @@ describe ('Molded Pulp Phase 2: lofted pocket walls', function () {
     });
     it ('reports pockets that join below the plateau instead of writing a wrong wall (T2)', () => {
         const shell = FormShell (SixPack (70, 48), { ...DefaultPulpDraft ('type2'), formDepthMm : 35, detail : 'draft', ribs : 'off', lugs : 'off' }, { keepSurfaces : true });
-        const result = LoftPocketWalls (shell.grid, shell.surfaces.top, { depthMm : shell.metrics.achievedDepthMm });
+        const result = LoftPocketWalls (shell.grid, shell.formed, { depthMm : shell.metrics.achievedDepthMm });
         assert.equal (result.ok, false); assert.match (result.reason, /join below the plateau/); assert.ok (result.merges.length > 0); assert.deepEqual (result.walls, []);
     });
 });
@@ -200,7 +200,7 @@ describe ('Molded Pulp smooth product surface output', function () {
     it ('builds the six-can product side as one open shell with shared edges and writes it as STEP', () => {
         const draft = { ...DefaultPulpDraft ('type2'), formDepthMm : 35, detail : 'standard', ribs : 'off', lugs : 'off', skirtWall : true };
         const shell = FormShell (SixPack (86, 48), draft, { keepSurfaces : true });
-        const loft = LoftPocketWalls (shell.grid, shell.surfaces.top, { depthMm : shell.metrics.achievedDepthMm, wallToleranceMm : 0.25 * PulpTypes.type2.toleranceMm, skirtWall : true });
+        const loft = LoftPocketWalls (shell.grid, shell.formed, { depthMm : shell.metrics.achievedDepthMm, wallToleranceMm : 0.25 * PulpTypes.type2.toleranceMm, skirtWall : true });
         assert.equal (ProductSurfaceProblem (loft), null);
         assert.match (ProductSurfaceProblem ({ ...loft, walls : loft.walls.filter (w => w.kind !== 'skirt') }), /outer skirt wall/);
         assert.match (ProductSurfaceProblem ({ ...loft, faces : [{ id : 'Pocket 1 floor', kind : 'patch-needed', raisedMm : 4.2 }] }), /raised 4\.2 mm/);
@@ -261,7 +261,7 @@ describe ('Molded Pulp fully rounded product surface', function () {
     this.timeout (180000);
     it ('rounds the skirt corners and fillets every rim, tangent to the walls and the plateau', () => {
         const base = { ...DefaultPulpDraft ('type2'), formDepthMm : 35, detail : 'standard', ribs : 'off', lugs : 'off', skirtWall : true };
-        const loftOf = draft => { const shell = FormShell (SixPack (86, 48), draft, { keepSurfaces : true }); return { shell, loft : LoftPocketWalls (shell.grid, shell.surfaces.top, { depthMm : shell.metrics.achievedDepthMm, wallToleranceMm : 0.25 * PulpTypes.type2.toleranceMm, skirtWall : true, skirtCornerMm : 10 }) }; };
+        const loftOf = draft => { const shell = FormShell (SixPack (86, 48), draft, { keepSurfaces : true }); return { shell, loft : LoftPocketWalls (shell.grid, shell.formed, { depthMm : shell.metrics.achievedDepthMm, wallToleranceMm : 0.25 * PulpTypes.type2.toleranceMm, skirtWall : true, skirtCornerMm : 10 }) }; };
         // Default extra material leaves 3.5 mm of plateau between the corner pockets and the skirt: no room for 4 mm rims.
         const narrow = loftOf (base).loft;
         assert.equal (narrow.ok, true, narrow.reason); assert.match (ProductSurfaceProblem (narrow, { rimFilletMm : 4 }), /too narrow for two 4 mm rim fillets/);
@@ -333,7 +333,7 @@ describe ('Molded Pulp raised floors (domed and recessed can bases)', function (
     };
     it ('fits a floor band from the wall to a flat cap on a domed beverage base, smooth at the wall, the cap and the seam', async () => {
         const draft = { ...DefaultPulpDraft ('type2'), formDepthMm : 35, detail : 'standard' }, shell = FormShell (await cans ('standard-beverage'), draft, { keepSurfaces : true });
-        const loft = LoftPocketWalls (shell.grid, shell.surfaces.top, { depthMm : shell.metrics.achievedDepthMm, wallToleranceMm : 0.3125, skirtWall : true, skirtCornerMm : 10 });
+        const loft = LoftPocketWalls (shell.grid, shell.formed, { depthMm : shell.metrics.achievedDepthMm, wallToleranceMm : 0.3125, skirtWall : true, skirtCornerMm : 10 });
         const floors = loft.faces.filter (f => / floor$/.test (f.id));
         assert.equal (floors.length, 6); assert.ok (floors.every (f => f.kind === 'patch' && f.raisedMm > 9 && f.patch.maxDistanceMm <= 0.3125), JSON.stringify (floors.map (f => [f.kind, f.raisedMm, f.patch?.maxDistanceMm])));
         const wall = loft.walls[0], { patch } = floors[0], band = patch.surface, h = 1e-6;
