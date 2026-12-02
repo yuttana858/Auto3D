@@ -1,5 +1,7 @@
 # Primitive creation and Boolean editing — Auto3D research
 
+> Historical proposal from 2026-11-09. Primitives and retained Boolean editing shipped in 3Dstudio 0.1.0, merged in Auto3D #173. The proposed `modules/solid-modeling` package below was superseded by `modules/3dstudio`. See the [current advanced modeling research and implementation plan](3dstudio-advanced-modeling-plan.md) for the next tools, current limitations and agent interface direction.
+
 Research date: 2026-11-09. Proposal, not an enabled feature. Current build: Auto3D 0.55.0 / Primary Products 0.6.0 / Packaging 1.10.4. This increment implements bottle profile controls; primitive/Boolean work below is the next track.
 
 ## Recommendation
