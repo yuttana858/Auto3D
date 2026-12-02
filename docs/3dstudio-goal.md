@@ -6,7 +6,7 @@ Activated by the user on 2026-12-02: proceed through the approved milestones, re
 
 Deliver the [advanced modeling plan](3dstudio-advanced-modeling-plan.md) through independently reviewed M0–M6 increments: profiles, patterns and assemblies, exact finishing, controlled curves/deformation, editable intro recipes and the approved freeform mesh scope. Keep UI and agents on the same bounded services, retain editable history/materials/labels, and validate each milestone before marking it complete.
 
-Current integration branch: `docs/3dstudio-advanced-modeling-plan`, [draft PR #178](https://github.com/yuttana858/Auto3D/pull/178). Runtime baseline: main `4d99dd972dc49d52d325a5a132f13310b1761cff`, Auto3D 1.0.0 / 3Dstudio 0.1.0 / Primary Products 0.19.0 / Packaging 1.18.0 / Molded Pulp 0.4.0.
+Current integration branch: `feat/3dstudio-m0-baseline` (new draft continuation). [PR #178](https://github.com/yuttana858/Auto3D/pull/178) was merged externally at `43544598a6edb3e8c36d0095b838a2ecdd9c05a6` while browser-harness preparation was finishing. The remaining browser harness and validation records continue here; M0 execution is still pending. Runtime baseline: main `4d99dd972dc49d52d325a5a132f13310b1761cff`, Auto3D 1.0.0 / 3Dstudio 0.1.0 / Primary Products 0.19.0 / Packaging 1.18.0 / Molded Pulp 0.4.0.
 
 This repository record is the execution goal and handoff. It does not create a scheduled background process.
 
@@ -25,7 +25,7 @@ This repository record is the execution goal and handoff. It does not create a s
 
 | Milestone | Status | Current evidence / next action |
 | --- | --- | --- |
-| M0 — preparation/baseline | In progress: design reviews passed, execution pending | [Resolved contracts](validation/3dstudio/m0-contracts.md) and [review record](validation/3dstudio/m0-review.md). Node/browser harness preparation is underway. Cloud workspace startup is pending; no runtime baseline has run. |
+| M0 — preparation/baseline | In progress: design reviews passed, execution pending | [Resolved contracts](validation/3dstudio/m0-contracts.md) and [review record](validation/3dstudio/m0-review.md). Node/browser harnesses are prepared and source-approved for execution. Cloud workspace startup is pending; no runtime baseline has run. |
 | M1 — profiles | Planned | Depends on M0 review/baseline; requires typed profile outputs and genuine preview transactions. |
 | M2 — patterns/reuse | Planned | Follows M1. |
 | M3a — exact-kernel spike | Planned; can run in parallel | Compare explicit capabilities and measured prototypes. |

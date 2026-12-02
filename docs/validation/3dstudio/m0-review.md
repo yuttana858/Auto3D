@@ -28,6 +28,8 @@ Build/interface design verdict: **pass**, reviewed at `5362fc64954468398281d9c14
 
 Performance design verdict: **approved with required execution checks**, based on the reviewed plan/current source. Node harness source at `5456e19c9ce7cdb0267fde6df70f8c7f29aba394` was approved for execution; `e9e1e7ce6b312bb2aa738d09ff6c4e4d47362ff0` incorporates the process-lifetime timing explanation and preserves failure reports. Source/helper checks used tool JavaScript, not Node/WASM benchmarks.
 
+Browser harness source at `ee63a113f38f5b21983517fd39f761da6b5d71dc` passed both independent reviews for execution. Corrections include actual loaded bundle/worker/WASM identity, separate initialization and warm timing, correct median, Enter-flushed versus natural-debounce input samples, rendered bounds/object identity after edits/reopen, actual camera movement, and viewport CPU submissions distinct from RAF cadence. No browser run is claimed.
+
 ## Current-source performance facts
 
 - WASM initialization is cached within a JS realm; the evaluated graph cache is per evaluation, not persistent across edits.
@@ -47,4 +49,16 @@ Performance design verdict: **approved with required execution checks**, based o
 5. Compare real worker idle/warm versus cancel/reinitialize paths, full-app commit/render observations, lazy-loading, bounded pressure, history/archive and resource windows.
 6. Have both reviewers inspect executed evidence against the exact candidate. Device-specific performance budgets remain unadopted until supported by measurements.
 
+Main `c666c701241051cb5ce4bff517fe340097e9afa0` was synchronized into the stack after its documentation-only local-first CI update. The production runtime sources remain equivalent to the stated `4d99dd9` comparison baseline.
+
+Suggested reduced browser smoke after the production build and local server are ready:
+
+```sh
+STUDIO_BENCH_SAMPLES=3 STUDIO_BENCH_COLD=1 STUDIO_BENCH_WARMUPS=1 STUDIO_BENCH_STRESS=2 STUDIO_BENCH_FRAME_WINDOW_MS=1000 AUTO3D_TEST_URL=http://127.0.0.1:3000/website/index.html node test/browser/3dstudio-performance.mjs
+```
+
+Use the actual free local port chosen for the server. Reduced counts verify the harness but do not establish a benchmark. Default browser counts are five cold runs, five warmups, thirty measured samples and fifty stress cycles.
+
 Required raw records and summaries are pending. The Cloud environment reports startup in progress; no runtime result, baseline percentile, cancellation/memory verdict or physical-device performance has been produced. Do not mark M0 complete or M1 accepted from this record.
+
+PR #178 was merged externally on 2026-12-02 at `43544598a6edb3e8c36d0095b838a2ecdd9c05a6`, before the final browser harness commit. The remaining harness and evidence updates continue on `feat/3dstudio-m0-baseline`. This repository merge is not a runtime acceptance or measured M0 pass.
