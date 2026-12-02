@@ -293,53 +293,57 @@ async function Main (args)
         options.extended || CreateStudioBenchmarkFixture (id).group !== 'extended')).map (CreateStudioBenchmarkFixture);
     if (options.list) { process.stdout.write (JSON.stringify ((options.ids || StudioFixtureIds).map (CreateStudioBenchmarkFixture).map (Manifest), null, 2) + '\n'); return; }
     const startedAt = new Date ().toISOString ();
-    const metadata = await Metadata ();
-    if (!metadata.installedManifold.version) { throw new Error ('The actual manifold-3d package could not be resolved; install project dependencies first.'); }
-    if (/^\d+\.\d+\.\d+$/.test (metadata.declaredManifold) && metadata.installedManifold.version !== metadata.declaredManifold) {
-        throw new Error ('Installed manifold-3d version differs from the pinned package declaration.');
-    }
+    let metadata = null, fatalError = null;
     const results = [];
-    for (const fixture of fixtures) {
-        const cold = [], isExtended = fixture.group === 'extended';
-        const coldCount = options.smoke ? 1 : isExtended ? 3 : 5;
-        for (let index = 0; index < coldCount; index++) {
-            const result = await RunChild (fixture.id, 'cold', 0, 1, options.timeoutMs);
-            cold.push (result);
-            if (!result.verified) { break; }
+    try {
+        metadata = await Metadata ();
+        if (!metadata.installedManifold.version) { throw new Error ('The actual manifold-3d package could not be resolved; install project dependencies first.'); }
+        if (/^\d+\.\d+\.\d+$/.test (metadata.declaredManifold) && metadata.installedManifold.version !== metadata.declaredManifold) {
+            throw new Error ('Installed manifold-3d version differs from the pinned package declaration.');
         }
-        const warmups = options.smoke ? 0 : 5;
-        const measured = options.smoke ? 1 : isExtended ? 3 : 30;
-        const warm = cold.every (item => item.verified) ?
-            await RunChild (fixture.id, 'warm', warmups, measured, options.timeoutMs) : null;
-        const coldKernel = cold.filter (item => item.verified).map (item => item.result.measuredSamples[0].evaluationMs);
-        results.push ({
-            fixture: Manifest (fixture),
-            samplePolicy: {
-                cold: coldCount, warmups, measured,
-                note: options.smoke ? 'Smoke only: no warmed or tail-latency claim.' :
-                    isExtended ? 'Bounded expensive-fixture count; report individual samples, no tail-latency claim.' :
-                    'Five cold processes; five warmups then thirty samples in three batches of ten.'
-            },
-            verified: cold.length === coldCount && cold.every (item => item.verified) && warm?.verified === true,
-            coldSummary: {
-                evaluation: Summary (coldKernel, false),
-                processStartToExit: Summary (cold.filter (item => item.verified).map (item => item.processStartToExitMs), false)
-            },
-            cold, warm
-        });
-    }
-    const verified = results.every (result => result.verified);
+        for (const fixture of fixtures) {
+            const cold = [], isExtended = fixture.group === 'extended';
+            const coldCount = options.smoke ? 1 : isExtended ? 3 : 5;
+            for (let index = 0; index < coldCount; index++) {
+                const result = await RunChild (fixture.id, 'cold', 0, 1, options.timeoutMs);
+                cold.push (result);
+                if (!result.verified) { break; }
+            }
+            const warmups = options.smoke ? 0 : 5;
+            const measured = options.smoke ? 1 : isExtended ? 3 : 30;
+            const warm = cold.every (item => item.verified) ?
+                await RunChild (fixture.id, 'warm', warmups, measured, options.timeoutMs) : null;
+            const coldKernel = cold.filter (item => item.verified).map (item => item.result.measuredSamples[0].evaluationMs);
+            results.push ({
+                fixture: Manifest (fixture),
+                samplePolicy: {
+                    cold: coldCount, warmups, measured,
+                    note: options.smoke ? 'Smoke only: no warmed or tail-latency claim.' :
+                        isExtended ? 'Bounded expensive-fixture count; report individual samples, no tail-latency claim.' :
+                        'Five cold processes; five warmups then thirty samples in three batches of ten.'
+                },
+                verified: cold.length === coldCount && cold.every (item => item.verified) && warm?.verified === true,
+                coldSummary: {
+                    evaluation: Summary (coldKernel, false),
+                    processStartToExit: Summary (cold.filter (item => item.verified).map (item => item.processStartToExitMs), false)
+                },
+                cold, warm
+            });
+        }
+    } catch (error) { fatalError = Message (error); }
+    const verified = fatalError === null && results.length === fixtures.length && results.every (result => result.verified);
     const report = {
         reportVersion: 1, startedAt, completedAt: new Date ().toISOString (),
         runMode: options.smoke ? 'smoke-not-benchmark' : 'engineering-node-baseline',
         status: verified ? 'completed-with-fixture-invariants' : 'failed-or-incomplete',
         performanceVerdict: 'No product latency budgets are adopted or passed by this report.',
-        metadata, timeoutPerChildMs: options.timeoutMs,
+        metadata, fatalError, timeoutPerChildMs: options.timeoutMs,
+        unexecutedFixtureIds: fixtures.filter (fixture => !results.some (result => result.fixture.id === fixture.id)).map (fixture => fixture.id),
         requestedFixtureIds: fixtures.map (fixture => fixture.id),
         omittedFixtureIds: StudioFixtureIds.filter (id => !fixtures.some (fixture => fixture.id === id)),
         limitations: [
             'Node geometry/validator measurements only. No browser input/rendering, viewer, agent bridge, StudioModel adapter or archive timings.',
-            'Cold evaluation includes first WASM initialization and kernel work together; module import and parent process lifetime are reported separately.',
+            'Cold evaluation includes first WASM initialization and kernel work together; module import is reported separately. Parent processStartToExitMs includes all evaluations, invariant verification, IPC and shutdown; it is not startup-only latency.',
             'Schema fixtures measure the validator, not browser worker creation or scene-history behavior.',
             'No actual browser cancellation, rapid-input waiter-pressure test, 50-cycle history stress, GPU measurements or native-wrapper allocation counting.',
             'Memory samples include output arrays, verification allocations and GC timing; they do not establish a live-WASM allocation count or leak verdict.',
