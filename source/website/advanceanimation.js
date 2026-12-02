@@ -1,3 +1,4 @@
+import { BindEnter } from './fieldkeyboard.js';
 function Element (tag, className, text, parent)
 {
     const item = document.createElement (tag); if (className) { item.className = className; } if (text !== undefined) { item.textContent = text; } parent.appendChild (item); return item;
@@ -23,10 +24,11 @@ export function CreateTimelineTracks (editor, parent, slots = {})
         input.type = 'number'; input.min = '0'; input.max = String (timeline.duration); input.step = '0.01'; input.value = String (timeline[key]); input.disabled = editor.readOnly;
         input.setAttribute ('aria-label', label + ' of animation');
         input.addEventListener ('change', () => {
-            try { timeline.SetRange (key === 'rangeStart' ? Number (input.value) : timeline.rangeStart, key === 'rangeEnd' ? Number (input.value) : timeline.rangeEnd); editor.MarkDirty (); }
+            try { timeline.EditSettings (() => timeline.SetRange (key === 'rangeStart' ? Number (input.value) : timeline.rangeStart, key === 'rangeEnd' ? Number (input.value) : timeline.rangeEnd), ['rangeStart', 'rangeEnd']); editor.MarkDirty (); }
             catch (error) { editor.Status (error.message); }
             input.value = String (timeline[key]); editor.UpdatePlayheads ();
         });
+        BindEnter ([input], field => field.blur ());
         input.dataset.range = key;
     }
     const cameraLabel = Element ('label', 'timeline_field timeline_check fold_camera_option', undefined, slots.camera || parent);
@@ -58,7 +60,7 @@ export function CreateTimelineTracks (editor, parent, slots = {})
         for (const [key, name] of [['rangeStart', 'Beginning'], ['rangeEnd', 'End']]) {
             const marker = Element ('button', 'animation_range_marker', key === 'rangeStart' ? '❮' : '❯', rail); marker.dataset.range = key; marker.disabled = editor.readOnly;
             marker.setAttribute ('aria-label', name + ' marker on ' + label); marker.title = 'Drag to adjust ' + name.toLowerCase ();
-            let pointer = null;
+            let pointer = null, rangeBefore = null;
             const move = (event) => {
                 if (pointer !== event.pointerId) { return; }
                 const box = rail.getBoundingClientRect (); if (!box.width) { return; }
@@ -66,14 +68,14 @@ export function CreateTimelineTracks (editor, parent, slots = {})
                 timeline.SetRange (key === 'rangeStart' ? Math.min (time, timeline.rangeEnd - 0.01) : timeline.rangeStart, key === 'rangeEnd' ? Math.max (time, timeline.rangeStart + 0.01) : timeline.rangeEnd);
                 editor.UpdatePlayheads ();
             };
-            marker.addEventListener ('pointerdown', (event) => { if (event.button !== 0) { return; } timeline.Stop (); pointer = event.pointerId; marker.setPointerCapture (pointer); event.preventDefault (); });
+            marker.addEventListener ('pointerdown', (event) => { if (event.button !== 0) { return; } timeline.Stop (); rangeBefore = { rangeStart : timeline.rangeStart, rangeEnd : timeline.rangeEnd }; pointer = event.pointerId; marker.setPointerCapture (pointer); event.preventDefault (); });
             marker.addEventListener ('pointermove', move);
-            const release = (event) => { if (pointer !== event.pointerId) { return; } pointer = null; editor.MarkDirty (); };
+            const release = (event) => { if (pointer !== event.pointerId) { return; } pointer = null; timeline.RecordSettings (rangeBefore, { rangeStart : timeline.rangeStart, rangeEnd : timeline.rangeEnd }); rangeBefore = null; };
             marker.addEventListener ('pointerup', release); marker.addEventListener ('pointercancel', release); marker.addEventListener ('lostpointercapture', release);
             marker.addEventListener ('keydown', (event) => {
                 if (!['ArrowLeft', 'ArrowRight'].includes (event.key)) { return; }
                 event.preventDefault (); const value = timeline[key] + (event.key === 'ArrowRight' ? 0.1 : -0.1);
-                timeline.SetRange (key === 'rangeStart' ? Math.max (0, Math.min (value, timeline.rangeEnd - 0.01)) : timeline.rangeStart, key === 'rangeEnd' ? Math.min (timeline.duration, Math.max (value, timeline.rangeStart + 0.01)) : timeline.rangeEnd);
+                timeline.EditSettings (() => timeline.SetRange (key === 'rangeStart' ? Math.max (0, Math.min (value, timeline.rangeEnd - 0.01)) : timeline.rangeStart, key === 'rangeEnd' ? Math.min (timeline.duration, Math.max (value, timeline.rangeStart + 0.01)) : timeline.rangeEnd), ['rangeStart', 'rangeEnd']);
                 editor.UpdatePlayheads (); editor.MarkDirty ();
             });
         }

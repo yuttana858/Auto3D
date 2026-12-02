@@ -1,3 +1,4 @@
+import { BindEnter } from './fieldkeyboard.js';
 import { VideoExport, VideoSizes, VideoFrameRates, VideoFrameTimes } from './videoexport.js';
 import { ScheduleArrayReveal } from './timelinearray.js';
 
@@ -61,10 +62,11 @@ export class AnimationPanel
         this.rangeEnd = this.Number (grid, 'Range end (s)', 0, 3600, 0.01);
         this.tween = this.Select (grid, 'Tween', [['smooth', 'Smooth'], ['linear', 'Linear'], ['step', 'Step']]);
         const loopRow = Element ('label', 'animation_check', undefined, sequence); this.loop = Element ('input', null, undefined, loopRow); this.loop.type = 'checkbox'; loopRow.appendChild (document.createTextNode (' Loop playback'));
-        this.duration.addEventListener ('change', () => this.Guard (() => { this.timeline.SetDuration (Number (this.duration.value)); this.Changed (); }));
-        for (const input of [this.rangeStart, this.rangeEnd]) { input.addEventListener ('change', () => this.Guard (() => { this.timeline.SetRange (Number (this.rangeStart.value), Number (this.rangeEnd.value)); this.Changed (); })); }
-        this.tween.addEventListener ('change', () => this.Guard (() => { this.timeline.interpolation = this.tween.value; this.editor.MarkDirty (); }));
-        this.loop.addEventListener ('change', () => this.Guard (() => { this.timeline.loop = this.loop.checked; this.Changed (); }));
+        this.duration.addEventListener ('change', () => this.Guard (() => { this.timeline.EditSettings (() => this.timeline.SetDuration (Number (this.duration.value)), ['duration', 'rangeStart', 'rangeEnd']); this.Changed (); }));
+        for (const input of [this.rangeStart, this.rangeEnd]) { input.addEventListener ('change', () => this.Guard (() => { this.timeline.EditSettings (() => this.timeline.SetRange (Number (this.rangeStart.value), Number (this.rangeEnd.value)), ['rangeStart', 'rangeEnd']); this.Changed (); })); }
+        BindEnter ([this.duration, this.rangeStart, this.rangeEnd], field => field.blur ());
+        this.tween.addEventListener ('change', () => this.Guard (() => { this.timeline.EditSettings (() => { this.timeline.interpolation = this.tween.value; }, ['interpolation']); this.editor.MarkDirty (); }));
+        this.loop.addEventListener ('change', () => this.Guard (() => { this.timeline.EditSettings (() => { this.timeline.loop = this.loop.checked; }, ['loop']); this.Changed (); }));
 
         const keys = this.Section ('Keyframes', 'Keyframes are saved at the playhead. Move the playhead, change the scene or camera, then add the next keyframe.');
         const keyButtons = Element ('div', 'animation_buttons', undefined, keys);
@@ -86,6 +88,7 @@ export class AnimationPanel
         this.lifeEnd = this.Number (lifetime, 'Hide at (s, optional)', 0, 3600, .01); this.lifeEnd.placeholder = 'No end';
         const lifetimeButtons = Element ('div', 'animation_buttons', undefined, visibility);
         this.setLifetime = this.Button (lifetimeButtons, 'Set lifetime', () => { if (!this.lifeStart.value.trim ()) { throw new Error ('Enter a start time.'); } this.timeline.SetLifetime (this.editor.selected, Number (this.lifeStart.value), this.lifeEnd.value.trim () ? Number (this.lifeEnd.value) : null); this.visibilityStatus.textContent = 'Lifetime set.'; }, null, this.visibilityStatus);
+        BindEnter ([this.lifeStart, this.lifeEnd], () => this.setLifetime.click ());
         this.clearVisibility = this.Button (lifetimeButtons, 'Clear visibility keys', () => { this.timeline.SetVisibilityKeys (this.editor.selected, []); this.visibilityStatus.textContent = 'Visibility keys cleared.'; }, null, this.visibilityStatus);
 
 
@@ -106,6 +109,7 @@ export class AnimationPanel
         const arrayGrid = Element ('div', 'animation_grid', undefined, array); this.arrayDuration = this.Number (arrayGrid, 'Reveal duration (s)', 1, 15, .1); this.arrayDuration.value = '4'; this.arrayHeight = this.Number (arrayGrid, 'Drop distance (model units)', .000001, 1000000, .1); this.arrayHeight.value = '1';
         const arrayButtons = Element ('div', 'animation_buttons', undefined, array); this.arraySchedule = this.Button (arrayButtons, 'Schedule reveal', () => { const selected = this.ArrayTargets (); if (!this.arrayDuration.value.trim () || !this.arrayHeight.value.trim ()) { throw new Error ('Enter a duration and drop distance.'); } ScheduleArrayReveal (this.editor, { objectIds : selected.map (item => item.id), time : this.timeline.time, duration : Number (this.arrayDuration.value), dropHeight : Number (this.arrayHeight.value) }); this.arrayStatus.textContent = 'Array reveal scheduled.'; }, null, this.arrayStatus);
 
+        BindEnter ([this.arrayDuration, this.arrayHeight], () => this.arraySchedule.click ());
         const video = this.Section ('Export video', 'Records the range frame by frame, so no frame is dropped. The video stays in this browser until you download it.');
         const videoGrid = Element ('div', 'animation_grid', undefined, video);
         this.size = this.Select (videoGrid, 'Video size', Object.keys (VideoSizes).map (key => [key, SizeLabels[key]]));

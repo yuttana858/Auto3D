@@ -33,7 +33,7 @@ export function BindLiveNumber (input, commit, { context = () => '', report = ()
     input.addEventListener ('change', flush);
     input.addEventListener ('blur', flush);
     input.addEventListener ('keydown', event => {
-        if (event.key === 'Enter') { event.preventDefault (); event.stopPropagation (); flush (); }
+        if (event.key === 'Enter' && !event.isComposing && !event.repeat) { event.preventDefault (); event.stopPropagation (); flush (); }
         if (event.key === 'Escape') { cancel (); delete input.dataset.ppDirty; input.removeAttribute ('aria-invalid'); }
     });
     return { cancel, flush, reset : () => { cancel (); delete input.dataset.ppDirty; input.removeAttribute ('aria-invalid'); } };

@@ -279,10 +279,11 @@ export class SessionTimeline
         const apply = actions => { this.actions = actions; editor.packaging?.presentation?.manual.clear (); this.Seek (this.time); editor.AnimationUI (); };
         apply (next); editor.history.Push ({ undo : () => apply (before), redo : () => apply (next) }); editor.MarkDirty (); return { deleted : id };
     }
-    CaptureObject (object)
+    CaptureObject (object, record = true)
     {
         if (!object) { return null; }
         const keyframes = this.NormalizeObjectKeyframes (object);
+        const before = record ? this.KeyframeState ([object]) : null;
         const keyframe = {
             id : crypto.randomUUID (),
             time : this.time,
@@ -296,12 +297,63 @@ export class SessionTimeline
         else { keyframes.push (keyframe); }
         keyframes.sort ((a, b) => a.time - b.time);
         this.ExtendDurationForKeys ();
+        if (before) { this.RecordKeyframes (before, this.KeyframeState ([object])); }
         return keyframe;
     }
 
     CaptureScene ()
     {
-        return this.editor.document.objects.map ((object) => this.CaptureObject (object));
+        const objects = this.editor.document.objects;
+        const before = this.KeyframeState (objects);
+        const frames = objects.map (object => this.CaptureObject (object, false));
+        this.RecordKeyframes (before, this.KeyframeState (objects));
+        return frames;
+    }
+
+    EditSettings (action, keys)
+    {
+        const snapshot = () => Object.fromEntries (keys.map (key => [key, this[key]]));
+        const before = snapshot ();
+        const result = action ();
+        this.RecordSettings (before, snapshot ());
+        return result;
+    }
+
+    RecordSettings (before, after)
+    {
+        if (JSON.stringify (before) === JSON.stringify (after)) { return; }
+        const apply = values => {
+            Object.assign (this, values);
+            this.Seek (this.time);
+            this.editor.AnimationUI?.();
+        };
+        this.editor.history?.Push ({ undo : () => apply (before), redo : () => apply (after) });
+    }
+
+    KeyframeState (objects, camera = false)
+    {
+        return {
+            duration : this.duration, rangeEnd : this.rangeEnd,
+            objects : objects.map (object => [object.id, structuredClone (object.keyframes || [])]),
+            camera : camera ? structuredClone (this.cameraKeyframes) : null
+        };
+    }
+
+    RecordKeyframes (before, after)
+    {
+        if (JSON.stringify (before) === JSON.stringify (after)) { return; }
+        const apply = state => {
+            this.duration = state.duration;
+            this.rangeEnd = state.rangeEnd;
+            for (const [id, keys] of state.objects) {
+                const object = this.editor.document.objects.find (item => item.id === id);
+                if (object) { object.keyframes = structuredClone (keys); }
+            }
+            if (state.camera) { this.cameraKeyframes = structuredClone (state.camera); }
+            this.Seek (this.time);
+            this.editor.AnimationUI?.();
+        };
+        this.editor.history?.Push ({ undo : () => apply (before), redo : () => apply (after) });
     }
 
     SetRange (start, end)
@@ -313,19 +365,25 @@ export class SessionTimeline
 
     CaptureCamera ()
     {
+        const before = this.KeyframeState ([], true);
         const keyframe = { id : crypto.randomUUID (), time : this.time, interpolation : this.interpolation, ...CaptureCameraState (this.editor.website.viewer) };
         const existing = this.cameraKeyframes.findIndex ((item) => Math.abs (item.time - this.time) < 1e-4);
         if (existing >= 0) { keyframe.id = this.cameraKeyframes[existing].id; this.cameraKeyframes[existing] = keyframe; }
         else { this.cameraKeyframes.push (keyframe); }
         this.cameraKeyframes.sort ((a, b) => a.time - b.time);
         this.ExtendDurationForKeys ();
+        this.RecordKeyframes (before, this.KeyframeState ([], true));
         return keyframe;
     }
 
     DeleteKeyframe (type, id, object = null)
     {
-        if (type === 'camera') { this.cameraKeyframes = this.cameraKeyframes.filter ((item) => item.id !== id); return; }
-        if (object) { object.keyframes = this.NormalizeObjectKeyframes (object).filter ((item) => item.id !== id); }
+        const camera = type === 'camera';
+        const objects = !camera && object ? [object] : [];
+        const before = this.KeyframeState (objects, camera);
+        if (camera) { this.cameraKeyframes = this.cameraKeyframes.filter (item => item.id !== id); }
+        else if (object) { object.keyframes = this.NormalizeObjectKeyframes (object).filter (item => item.id !== id); }
+        this.RecordKeyframes (before, this.KeyframeState (objects, camera));
     }
 
     ObjectStateAt (object, time)
@@ -388,7 +446,6 @@ export class SessionTimeline
         if (!this.playing) { this.editor.website.viewer?.navigation?.StopCameraMovement?.(); }
         this.editor.packaging?.presentation?.Apply (this.time, framing);
         if (render) {
-            this.editor.UpdateSelectionBox ();
             this.editor.SyncInputs ();
             if (!this.playing) { this.editor.website.viewer.UpdateGroundGrid (); this.editor.website.sceneEffects?.Refresh (); }
             this.editor.website.viewer.Render ();

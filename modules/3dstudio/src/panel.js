@@ -149,7 +149,7 @@ export class StudioPanel
         };
         input.addEventListener ('input', () => { clearTimeout (timer); input.dataset.dirty = 'true'; input.removeAttribute ('aria-invalid'); pending = { context : this.Context (), version : ++version }; timer = setTimeout (flush, 250); });
         for (const event of ['change', 'blur']) { input.addEventListener (event, flush); }
-        input.addEventListener ('keydown', event => { if (event.key === 'Enter') { event.preventDefault (); flush (); } if (event.key === 'Escape') { cancel (); delete input.dataset.dirty; input.removeAttribute ('aria-invalid'); this.Refresh (); } });
+        input.addEventListener ('keydown', event => { if (event.key === 'Enter' && !event.isComposing && !event.repeat) { event.preventDefault (); flush (); } if (event.key === 'Escape') { cancel (); delete input.dataset.dirty; input.removeAttribute ('aria-invalid'); this.Refresh (); } });
         const field = { input, suffix, key, options, value, cancel, reset : () => { cancel (); delete input.dataset.dirty; input.removeAttribute ('aria-invalid'); } }; this.fields.push (field); return field;
     }
     MaterialField (key, label) { return this.Number (this.materialFields, 'material.' + key, label, { min : 0, max : 1 }, node => node?.material?.[key], value => this.Change ({ material : { [key] : value } })); }

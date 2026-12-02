@@ -18,8 +18,13 @@ export class FefcoPanel
         const sizeFields = Element ('div', dimensionsPanel, undefined, 'fefco_dimension_row');
         for (const [key, label] of [['width', 'Width (W)'], ['length', 'Length (L)'], ['height', 'Height (H)'], ['tolerance', 'Tolerance ±']]) {
             const field = Element ('label', key === 'tolerance' ? dimensionsPanel : sizeFields, label, 'fefco_field'); const input = Element ('input', field); input.type = 'number'; input.step = 'any'; input.min = key === 'tolerance' ? '0' : '0.001'; input.setAttribute ('aria-label', 'Box ' + label); this.dimensionFields.set (key, input);
-            input.addEventListener ('input', () => { clearTimeout (this.dimensionTimer); const objectId = workspace.dimensions ()?.objectId; const value = input.valueAsNumber; if (!Number.isFinite (value)) { return; } this.dimensionChanges = { ...this.dimensionChanges, [key] : value * workspace.factor (), basis : this.dimensionMode.value }; this.dimensionTimer = setTimeout (() => { this.dimensionTimer = null; const changes = this.dimensionChanges; this.dimensionChanges = null; this.dimensionWork = (this.dimensionWork || Promise.resolve ()).then (() => { if (workspace.dimensions ()?.objectId === objectId) { return workspace.run (() => workspace.updateDimensions (changes)); } }); }, 250); });
+            input.addEventListener ('input', () => { clearTimeout (this.dimensionTimer); const objectId = workspace.dimensions ()?.objectId; const value = input.valueAsNumber; if (!Number.isFinite (value)) { return; } this.dimensionChanges = { ...this.dimensionChanges, [key] : value * workspace.factor (), basis : this.dimensionMode.value }; this.dimensionTimer = setTimeout (() => this.FlushDimensions (objectId), 250); });
             input.addEventListener ('blur', () => { if (!this.dimensionTimer) { this.RefreshDimensions (); } });
+            input.addEventListener ('keydown', event => {
+                if (event.key !== 'Enter' || event.isComposing || event.repeat || !this.dimensionChanges || !Number.isFinite (input.valueAsNumber)) { return; }
+                event.preventDefault ();
+                this.FlushDimensions (workspace.dimensions ()?.objectId);
+            });
         }
         this.selectedBoardSelect = this.CreateBoardSelector (dimensionsPanel, 'Selected board', 'selected');
         const directionLabel = Element ('label', dimensionsPanel, 'Board flute direction (° from sheet X)', 'fefco_field'); this.boardDirection = Element ('input', directionLabel); this.boardDirection.type = 'number'; this.boardDirection.min = '-360'; this.boardDirection.max = '360'; this.boardDirection.step = 'any'; this.boardDirection.setAttribute ('aria-label', 'Board flute direction in degrees from sheet X');
@@ -39,7 +44,11 @@ export class FefcoPanel
         for (const [key, text, value] of [['width', 'Width (W)', '300'], ['length', 'Length (L)', '400'], ['height', 'Height (H)', '250'], ['overlap', 'Flap overlap', '25']]) {
             const label = Element ('label', key === 'overlap' ? root : dimensions, text, 'fefco_field'); const input = Element ('input', label); input.type = 'number'; input.step = 'any'; input.value = String (Number ((Number (value) / workspace.factor ()).toFixed (6))); input.required = true; input.setAttribute ('aria-label', 'FEFCO ' + text); this.fields.set (key, { label, input }); this.controls.push (input);
             input.addEventListener ('input', () => this.draftDirty.add (key));
-            if (key !== 'overlap') { input.addEventListener ('keydown', event => { if (event.key !== 'Enter') { return; } event.preventDefault (); event.stopPropagation (); this.ApplyDraftDimension (key, input); }); }
+            input.addEventListener ('keydown', event => {
+                if (event.key !== 'Enter' || event.isComposing || event.repeat) { return; }
+                event.preventDefault (); event.stopPropagation ();
+                if (key === 'overlap') { this.GenerateStyle (this.host.inspect ().code); } else { this.ApplyDraftDimension (key, input); }
+            });
         }
         this.newBoardSelect = this.CreateBoardSelector (root, 'Board', 'generation');
         this.closureLabel = Element ('label', root, undefined, 'fefco_field'); this.closure = Element ('select', this.closureLabel); this.closure.setAttribute ('aria-label', 'FEFCO top flaps'); this.closure.add (new Option ('Open · show inside', 'open')); this.closure.add (new Option ('Closed · shipping box', 'closed')); this.controls.push (this.closure);
@@ -70,6 +79,18 @@ export class FefcoPanel
         this.foldProgress = Element ('progress', playback); this.foldProgress.max = 1; this.foldProgress.value = 0; this.foldProgress.setAttribute ('aria-label', 'Box folding progress');
         this.cancel = Element ('button', playback, 'Cancel folding'); this.cancel.type = 'button'; this.cancel.addEventListener ('click', () => { try { workspace.control ('cancel'); } catch (error) { this.foldStatus.textContent = error.message; } });
         const source = Element ('a', root, 'FEFCO reference · 12th edition', 'fefco_reference'); source.href = FefcoSource; source.target = '_blank'; source.rel = 'noopener noreferrer'; this.Refresh ();
+    }
+    FlushDimensions (objectId)
+    {
+        clearTimeout (this.dimensionTimer);
+        this.dimensionTimer = null;
+        const changes = this.dimensionChanges;
+        this.dimensionChanges = null;
+        if (!changes || !objectId) { return; }
+        const apply = () => {
+            if (this.host.dimensions ()?.objectId === objectId) { return this.host.run (() => this.host.updateDimensions (changes)); }
+        };
+        this.dimensionWork = (this.dimensionWork || Promise.resolve ()).then (apply, apply);
     }
     BoardRecords () { return this.host.boards?.().records || this.localBoardRecords || DefaultBoardDatabase (); }
     CreateBoardSelector (parent, title, target)
