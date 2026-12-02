@@ -1,6 +1,6 @@
 # M1 preparation: bounded profile source contracts
 
-Status: **implementation candidate; source-only and unexecuted** (2026-12-02).
+Status: **source-reviewed preparation; runtime unexecuted** (2026-12-02).
 This internal preparation does not complete M0 or M1 and does not enable a user or agent modeling action.
 
 ## Scope and ownership
@@ -48,7 +48,7 @@ Traversal is linear in bounded authored data and serialized bytes; parent traver
 
 ## Review and validation
 
-Design reviews: `/root/studio_interface_review` and `/root/studio_performance_review` approved this internal preparation scope before implementation, including separate schema/topology contracts and aggregate expansion limits. Implementation review of the eventual candidate commit remains pending.
+Design reviews: `/root/studio_interface_review` and `/root/studio_performance_review` approved this internal preparation scope before implementation, including separate schema/topology contracts and aggregate expansion limits. Both independent source reviews passed at `1bf37374525e574796a18fd2b4c8cca0f1ffb339` in [draft PR #182](https://github.com/yuttana858/Auto3D/pull/182), stacked on repair PR #180. The performance review found an avoidable descriptor allocation for decorated arrays; the candidate now rejects invalid keys before reading only expected index descriptors. The interface reviewer verified the correction and adversarial fixtures. These verdicts approve execution preparation only; implementation acceptance still requires runtime evidence.
 
 Meaningful tests are prepared in `modules/3dstudio/test/profile.test.js` for:
 
