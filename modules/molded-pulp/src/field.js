@@ -127,6 +127,98 @@ export function BallErosion (top, grid, thickness)
     return out;
 }
 
+// One grey-scale pass with a ball cap b(o) = sqrt(rho² − |o|²) − rho (b(0) = 0, so flat areas keep their height):
+// erosion (sign −1) min f(p + o) − b(o), dilation (sign +1) max f(p + o) + b(o). Interior nodes skip the bounds checks.
+function BallPass (values, grid, rho, sign)
+{
+    const { nx, nz, dx, dz } = grid, ri = Math.floor (rho / dx), rj = Math.floor (rho / dz), da = [], db = [], dk = [], dc = [];
+    for (let b = -rj; b <= rj; b++) { for (let a = -ri; a <= ri; a++) { const d = Math.hypot (a * dx, b * dz); if (d <= rho && (a || b)) { da.push (a); db.push (b); dk.push (b * nx + a); dc.push (sign * (Math.sqrt (rho * rho - d * d) - rho)); } } }
+    const n = dk.length, out = new Float32Array (values.length);
+    for (let j = 0; j < nz; j++) {
+        const inner = j >= rj && j < nz - rj;
+        for (let i = 0; i < nx; i++) {
+            const k = j * nx + i; let m = values[k];
+            if (inner && i >= ri && i < nx - ri) {
+                if (sign < 0) { for (let o = 0; o < n; o++) { const v = values[k + dk[o]] + dc[o]; if (v < m) { m = v; } } }
+                else { for (let o = 0; o < n; o++) { const v = values[k + dk[o]] + dc[o]; if (v > m) { m = v; } } }
+            } else {
+                for (let o = 0; o < n; o++) { const a = i + da[o], b = j + db[o]; if (a >= 0 && b >= 0 && a < nx && b < nz) { const v = values[k + dk[o]] + dc[o]; if (sign < 0 ? v < m : v > m) { m = v; } } }
+            }
+            out[k] = m;
+        }
+    }
+    return out;
+}
+
+// Squared-free chamfer distance (3-4 weights, mm) from the nodes where mask is set; 0 on the mask.
+function MaskDistance (mask, grid)
+{
+    const { nx, nz, dx, dz } = grid, d = new Float32Array (nx * nz), a = dx, b = dz, c = Math.hypot (dx, dz);
+    for (let k = 0; k < d.length; k++) { d[k] = mask[k] ? 0 : Infinity; }
+    for (let j = 0; j < nz; j++) { for (let i = 0; i < nx; i++) { const k = j * nx + i; let v = d[k]; if (i > 0) { v = Math.min (v, d[k - 1] + a); } if (j > 0) { v = Math.min (v, d[k - nx] + b); if (i > 0) { v = Math.min (v, d[k - nx - 1] + c); } if (i < nx - 1) { v = Math.min (v, d[k - nx + 1] + c); } } d[k] = v; } }
+    for (let j = nz - 1; j >= 0; j--) { for (let i = nx - 1; i >= 0; i--) { const k = j * nx + i; let v = d[k]; if (i < nx - 1) { v = Math.min (v, d[k + 1] + a); } if (j < nz - 1) { v = Math.min (v, d[k + nx] + b); if (i < nx - 1) { v = Math.min (v, d[k + nx + 1] + c); } if (i > 0) { v = Math.min (v, d[k + nx - 1] + c); } } d[k] = v; } }
+    return d;
+}
+
+// Opening (sign +1: convex edges) or closing (sign −1: concave edges) with a ball of radius rho as k passes of a small
+// ball: a ball of radius rho is the Minkowski sum of k balls of rho/k.
+function BallOpenClose (f, grid, rho, sign)
+{
+    const k = Math.max (1, Math.ceil (rho / (3 * Math.max (grid.dx, grid.dz)))), r = rho / k;
+    for (let p = 0; p < k; p++) { f = BallPass (f, grid, r, -sign); }
+    for (let p = 0; p < k; p++) { f = BallPass (f, grid, r, sign); }
+    return f;
+}
+
+// Rolling-ball edge rounding of a product-side heightfield (molded fibre always forms with rounded edges). An opening
+// rounds convex edges (pocket rims, the skirt top, island tops, ridges between pockets) and a closing rounds concave ones
+// (pocket floors). Each edge gets the largest radius in [minMm, radiusMm] that its land holds: a radius "holds" where the
+// rounding moves the surface by less than the radius itself (an edge rounding never moves it further); where it does
+// not (a post or strip narrower than two radii), that feature and its surroundings within the radius take the next
+// smaller radius (steps of 1.4×). Below minMm (the knowledge-base minimum) the feature is rounded anyway, so a ridge too
+// thin for any formable radius is lowered or opens up, as it would in forming.
+// ceiling (optional): heights the surface may not exceed (the cleared product surface), so floor fillets never push into
+// the product. Returns { top, minUsedMm, maxUsedMm } with the sheet perimeter kept at 0.
+export function RoundEdges (top, grid, radiusMm, { ceiling = null, depthMm = Infinity, minMm = radiusMm } = {})
+{
+    if (!(radiusMm > 0)) { return { top : Float32Array.from (top), minUsedMm : 0, maxUsedMm : 0 }; }
+    const low = Math.min (radiusMm, Math.max (minMm, 2 * Math.max (grid.dx, grid.dz))), levels = [];
+    for (let r = radiusMm; r > low * 1.0001; r /= 1.4) { levels.push (r); }
+    levels.push (low); levels.reverse ();
+    let minUsedMm = Infinity, maxUsedMm = 0;
+    // A vertical change d on a slope g is about d / sqrt(1 + g²) along the surface normal (on steep walls a small sideways
+    // move is a large vertical one), so the radius test uses the input's own slope.
+    const { nx, nz, dx, dz } = grid, cosine = new Float32Array (top.length);
+    for (let j = 0; j < nz; j++) { for (let i = 0; i < nx; i++) { const k = j * nx + i, gx = (top[j * nx + Math.min (nx - 1, i + 1)] - top[j * nx + Math.max (0, i - 1)]) / (2 * dx), gz = (top[Math.min (nz - 1, j + 1) * nx + i] - top[Math.max (0, j - 1) * nx + i]) / (2 * dz); cosine[k] = 1 / Math.sqrt (1 + gx * gx + gz * gz); } }
+    let cosineOf = cosine, gridOf = grid;
+    const round = (f, sign) => {
+        const grid = gridOf, cosine = cosineOf;
+        let out = BallOpenClose (f, grid, levels[0], sign); const used = new Float32Array (f.length).fill (levels[0]);
+        for (let l = 1; l < levels.length; l++) {
+            const rho = levels[l], o = BallOpenClose (f, grid, rho, sign), bad = new Uint8Array (f.length);
+            for (let q = 0; q < f.length; q++) { if (sign * (f[q] - o[q]) * cosine[q] > rho) { bad[q] = 1; } }
+            const near = MaskDistance (bad, grid);
+            for (let q = 0; q < f.length; q++) { if (near[q] > rho) { out[q] = o[q]; used[q] = rho; } }
+        }
+        for (let q = 0; q < f.length; q++) { if (out[q] !== f[q]) { minUsedMm = Math.min (minUsedMm, used[q]); maxUsedMm = Math.max (maxUsedMm, used[q]); } }
+        return out;
+    };
+    // The base plane continues around the sheet: pad by one radius of height 0 so the sheet edge is not mistaken for a
+    // groove (closing) or a cliff top (opening), run on the padded grid and crop.
+    const m = Math.ceil (radiusMm / Math.min (dx, dz)) + 2, px = nx + 2 * m, pz = nz + 2 * m, padded = new Float32Array (px * pz), pcos = new Float32Array (px * pz).fill (1);
+    for (let j = 0; j < nz; j++) { padded.set (top.subarray (j * nx, (j + 1) * nx), (j + m) * px + m); pcos.set (cosine.subarray (j * nx, (j + 1) * nx), (j + m) * px + m); }
+    const pgrid = { ...grid, nx : px, nz : pz }; cosineOf = pcos; gridOf = pgrid;
+    const opened = round (padded, 1), closed = round (opened, -1), f = new Float32Array (nx * nz);
+    // The only concave edge within a radius of the sheet edge is the skirt foot against the base plane beyond the sheet:
+    // leave it unrounded there (a fillet would flare the outer wall).
+    const keep = Math.ceil (radiusMm / Math.min (dx, dz)) + 2;
+    for (let j = 0; j < nz; j++) { for (let i = 0; i < nx; i++) { const q = (j + m) * px + m + i; f[j * nx + i] = Math.min (i, j, nx - 1 - i, nz - 1 - j) < keep ? opened[q] : closed[q]; } }
+    for (let q = 0; q < f.length; q++) { let v = Math.min (depthMm, Math.max (0, f[q])); if (ceiling && v > ceiling[q]) { v = ceiling[q]; } f[q] = v; }
+    for (let i = 0; i < nx; i++) { f[i] = 0; f[(nz - 1) * nx + i] = 0; }
+    for (let j = 0; j < nz; j++) { f[j * nx] = 0; f[j * nx + nx - 1] = 0; }
+    return { top : f, minUsedMm : Number.isFinite (minUsedMm) ? minUsedMm : 0, maxUsedMm };
+}
+
 // Outer (tool-side) surface: the inner surface offset by the wall thickness along its normal. On fine grids the exact
 // ball erosion runs on a grid about thickness/3 per cell (min-pooled, so it is conservative) and is upsampled
 // bilinearly; the result is never closer than the full thickness vertically.
