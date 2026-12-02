@@ -48,13 +48,18 @@ function ArrayItems (value, minimum, maximum, title)
         value.length < minimum || value.length > maximum) {
         throw new Error (title + ' must contain ' + minimum + '–' + maximum + ' items.');
     }
-    const descriptors = Object.getOwnPropertyDescriptors (value);
-    if (Reflect.ownKeys (descriptors).length !== value.length + 1) {
+    const keys = Reflect.ownKeys (value), indexLength = String (value.length - 1).length;
+    if (keys.length !== value.length + 1 || keys.some (key => {
+        if (key === 'length') { return false; }
+        if (typeof key !== 'string' || key.length > indexLength) { return true; }
+        const index = Number (key);
+        return !Number.isInteger (index) || index < 0 || index >= value.length || String (index) !== key;
+    })) {
         throw new Error (title + ' must be a plain dense array.');
     }
     const items = [];
     for (let index = 0; index < value.length; index++) {
-        const descriptor = Object.hasOwn (descriptors, index) ? descriptors[index] : null;
+        const descriptor = Object.getOwnPropertyDescriptor (value, String (index));
         if (!descriptor || !Object.hasOwn (descriptor, 'value') || !descriptor.enumerable) {
             throw new Error (title + ' must be a plain dense array.');
         }

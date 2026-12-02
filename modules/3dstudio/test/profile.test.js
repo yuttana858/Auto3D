@@ -125,8 +125,13 @@ describe ('3Dstudio internal profile source contracts', () => {
         const hidden = Source ([Rectangle ()]); Object.defineProperty (hidden, 'hidden', { value : true });
         const sparse = Source (new Array (1));
         const decorated = Source ([Rectangle ()]); decorated.contours.extra = true;
+        const heavilyDecorated = Source ([Rectangle ()]);
+        for (let index = 0; index < 1000; index++) {
+            Object.defineProperty (heavilyDecorated.contours, 'extra' + index, { enumerable : true, get : () => { reads++; return null; } });
+        }
+        const filledHole = Source (new Array (1)); filledHole.contours.extra = Rectangle ();
         const sparsePoint = Source ([Rectangle ()]); sparsePoint.contours[0].centerMm = [0, , ];
-        for (const input of [symbol, hidden, sparse, decorated, sparsePoint]) {
+        for (const input of [symbol, hidden, sparse, decorated, heavilyDecorated, filledHole, sparsePoint]) {
             assert.throws (() => ValidateStudioProfileSourceSchema (input));
         }
         const arrayGetter = Source ([Rectangle ()]);
