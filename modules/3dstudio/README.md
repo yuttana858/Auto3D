@@ -113,3 +113,10 @@ as Manifold's Apache-2.0 license; see `licenses/native-notices.txt` for pinned
 upstream sources.
 The app manifest hashes the module script, styles, worker and WASM together.
 See `THIRD_PARTY_NOTICES.txt` in the build output for bundled attribution.
+
+## Advanced modeling roadmap
+
+See the [researched implementation plan](../../docs/3dstudio-advanced-modeling-plan.md)
+for profile/extrude/revolve tools, exact CAD finishing, freeform modeling and
+editable intro assemblies. It distinguishes current capabilities from proposed
+work and keeps new tools on this module's shared UI/agent transaction boundary.
