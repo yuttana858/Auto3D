@@ -117,4 +117,4 @@ Compare UI/MCP canonical parameters and frame values exactly where representable
 
 ## Review status
 
-Performance harness design: independently reviewed and accepted for implementation preparation; measurements and hardware calibration pending. Interface design: the initial review requested changes; the contracts above are submitted for follow-up review. M0 runtime acceptance and M1 implementation are not passed by this document.
+Performance harness design: independently reviewed and accepted for execution preparation; measurements and hardware calibration pending. Interface design: passed independent follow-up review at contract commit 5362fc64954468398281d9c1484abf7fa734bcbb after the placement/export corrections. M0 runtime acceptance and M1 implementation are not passed by this document.

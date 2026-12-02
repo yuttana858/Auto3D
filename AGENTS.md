@@ -120,4 +120,6 @@ Auto3D 0.94.0 integrates PRs #158/#159/#160/#162/#166 in #162, with Packaging 1.
 
 # 3Dstudio milestone reviews
 
+Active execution goal and status: [docs/3dstudio-goal.md](docs/3dstudio-goal.md). Continue from the earliest incomplete dependency, preserve milestone evidence, and report each accepted milestone.
+
 For advanced 3Dstudio work, follow [the milestone build plan](docs/3dstudio-advanced-modeling-plan.md) and [review protocol](docs/3dstudio-milestone-reviews.md). At every M0–M6 milestone (and separately shipped sub-milestone), assign a Build and Interface Review Agent and a separate Performance Review Agent, both independent of the implementation owner. Invoke them for design review before implementation and for candidate review on the exact implementation commit; rerun affected checks after fixes. Persist task/UX/MCP parity, geometry/history/material/persistence evidence and measured performance in the milestone records. These are internal review gates, not new user permission requests. Planning review, skipped checks, unavailable environments and unmeasured targets cannot count as implementation passes. Keep the milestone pending when required evidence is missing, and continue independent work where possible. Follow the existing draft-PR/local-first CI policy.

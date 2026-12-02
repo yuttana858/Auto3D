@@ -25,7 +25,7 @@ This repository record is the execution goal and handoff. It does not create a s
 
 | Milestone | Status | Current evidence / next action |
 | --- | --- | --- |
-| M0 — preparation/baseline | In progress: source/design review | Both reviewer roles active. Inspect current contracts and prepare reproducible fixtures; runtime workspace startup is pending, so no baseline measurements yet. |
+| M0 — preparation/baseline | In progress: design reviews passed, execution pending | [Resolved contracts](validation/3dstudio/m0-contracts.md) and [review record](validation/3dstudio/m0-review.md). Node/browser harness preparation is underway. Cloud workspace startup is pending; no runtime baseline has run. |
 | M1 — profiles | Planned | Depends on M0 review/baseline; requires typed profile outputs and genuine preview transactions. |
 | M2 — patterns/reuse | Planned | Follows M1. |
 | M3a — exact-kernel spike | Planned; can run in parallel | Compare explicit capabilities and measured prototypes. |
