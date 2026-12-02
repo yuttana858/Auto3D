@@ -19,6 +19,25 @@ function Inside (points, x, z)
     return inside;
 }
 
+// Visits the grid nodes inside an outline (the same nodes Inside accepts), row by row: a node at x is inside when an odd
+// number of crossings lie to its right, i.e. x in [c(2k), c(2k+1)) of the row's sorted crossings.
+function ForInside (points, grid, w, visit)
+{
+    const xs = [];
+    for (let j = Math.max (0, w.j0); j <= Math.min (grid.nz - 1, w.j1); j++) {
+        const z = grid.z0 + j * grid.dz; xs.length = 0;
+        for (let i = 0, k = points.length - 1; i < points.length; k = i++) {
+            const [xi, zi] = points[i], [xk, zk] = points[k];
+            if ((zi > z) !== (zk > z)) { xs.push ((xk - xi) * (z - zi) / (zk - zi) + xi); }
+        }
+        xs.sort ((p, q) => p - q);
+        for (let c = 0; c + 1 < xs.length; c += 2) {
+            const i0 = Math.max (0, w.i0, Math.floor ((xs[c] - grid.x0) / grid.dx)), i1 = Math.min (grid.nx - 1, w.i1, Math.ceil ((xs[c + 1] - grid.x0) / grid.dx));
+            for (let i = i0; i <= i1; i++) { const x = grid.x0 + i * grid.dx; if (x >= xs[c] && x < xs[c + 1]) { visit (i, j); } }
+        }
+    }
+}
+
 // Uniform periodic cubic as a general (unclamped) B-spline: m distinct controls, written with the first three repeated
 // at the end (m + 3 controls, m + 7 knots), so the standard evaluators and STEP can use it unchanged.
 function PeriodicKnots (m) { return Float64Array.from ({ length : m + 2 * Degree + 1 }, (_, i) => (i - Degree) / m); }
@@ -88,7 +107,7 @@ export function LoftPocketWalls (grid, H, { depthMm, floorMm = 0, outlineToleran
         let best = null;
         for (let m = open ? 4 : 12; ; m = Math.min (maxOutlineControls, Math.ceil (m * 1.5))) {
             const fits = outlines.map (o => open ? FitOpen (o.points, o.params, m) : FitPeriodic (o.points, o.params, m));
-            const outlineError = exempt ? Math.max (...outlines.map ((o, k) => OutlineDeviation (o.points, fits[k], 8, o.params))) : 0;
+            let outlineError = 0; if (exempt) { for (let k = 0; k < outlines.length && outlineError <= wallToleranceMm; k++) { outlineError = Math.max (outlineError, OutlineDeviation (outlines[k].points, fits[k], 8, outlines[k].params, wallToleranceMm)); } }
             const knotsU = open ? OpenKnots (m) : PeriodicKnots (m), values = new Float64Array (count * m * 2);
             for (let k = 0; k < count; k++) { for (let i = 0; i < m; i++) { values[(k * m + i) * 2] = fits[k][i][0]; values[(k * m + i) * 2 + 1] = fits[k][i][1]; } }
             for (let n = heightControls || 4; ; n = Math.min (count, n * 2)) {
@@ -176,7 +195,7 @@ export function LoftPocketWalls (grid, H, { depthMm, floorMm = 0, outlineToleran
     for (const [index, wall] of pocketWalls.entries ()) {
         const outline = pockets[index].outlines[0].points; let peak = -Infinity;
         const w = OutlineWindow ([outline], grid, 0);
-        for (let j = Math.max (0, w.j0); j <= Math.min (grid.nz - 1, w.j1); j++) { for (let i = Math.max (0, w.i0); i <= Math.min (grid.nx - 1, w.i1); i++) { if (Inside (outline, grid.x0 + i * grid.dx, grid.z0 + j * grid.dz)) { peak = Math.max (peak, H[j * grid.nx + i]); } } }
+        ForInside (outline, grid, w, (i, j) => { peak = Math.max (peak, H[j * grid.nx + i]); });
         if (peak <= floorMm + wallToleranceMm) { faces.push ({ id : wall.id + ' floor', kind : 'plane', y : v0, outer : [edge (wall, false)], holes : [] }); continue; }
         // A raised floor (a domed or recessed can base): a fitted band from the wall's foot to a flat cap (floor.js).
         const patch = RaisedFloor (wall.surface, wall.seed, grid, H, { toleranceMm : wallToleranceMm, distance, periodic : wall.periodic });

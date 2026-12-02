@@ -67,8 +67,9 @@ function Solve (L, m, b)
 
 // Largest distance from the outline points to the fitted curve, sampled densely (point-to-polyline of the curve).
 // With params (the points' chord-length parameters, as fitted), only the curve near each point's own parameter is
-// searched (a window of two control spans each way), which keeps it linear in the outline size.
-export function OutlineDeviation (points, controls, samples = 8, params = null)
+// searched (a window of two control spans each way), which keeps it linear in the outline size. limit: stop at the first
+// point farther than this and return its distance (enough to reject a fit).
+export function OutlineDeviation (points, controls, samples = 8, params = null, limit = Infinity)
 {
     const m = controls.length, count = m * samples, curve = []; for (let i = 0; i < count; i++) { curve.push (PeriodicPoint (controls, i / count)); }
     const reach = params ? Math.min (count, 2 * samples + 2) : null;
@@ -82,7 +83,7 @@ export function OutlineDeviation (points, controls, samples = 8, params = null)
             const t = len > 0 ? Math.max (0, Math.min (1, ((p[0] - a[0]) * ex + (p[1] - a[1]) * ez) / len)) : 0, d = Math.hypot (a[0] + t * ex - p[0], a[1] + t * ez - p[1]);
             if (d < best) { best = d; }
         }
-        if (best > max) { max = best; }
+        if (best > max) { max = best; if (max > limit) { return max; } }
     }
     return max;
 }
