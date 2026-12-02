@@ -1,6 +1,6 @@
 # M0 review: preparation and baseline
 
-Status: **design reviewed; runtime execution pending** (2026-12-02).
+Status: **design reviewed; runtime execution blocked by environment startup failure** (2026-12-02).
 Goal: [3Dstudio execution program](../../3dstudio-goal.md).
 Runtime comparison baseline: `4d99dd972dc49d52d325a5a132f13310b1761cff`.
 Versions: Auto3D 1.0.0 / 3Dstudio 0.1.0 / Primary Products 0.19.0 / Packaging 1.18.0 / Molded Pulp 0.4.0.
@@ -59,6 +59,8 @@ STUDIO_BENCH_SAMPLES=3 STUDIO_BENCH_COLD=1 STUDIO_BENCH_WARMUPS=1 STUDIO_BENCH_S
 
 Use the actual free local port chosen for the server. Reduced counts verify the harness but do not establish a benchmark. Default browser counts are five cold runs, five warmups, thirty measured samples and fifty stress cycles.
 
-Required raw records and summaries are pending. The Cloud environment reports startup in progress; no runtime result, baseline percentile, cancellation/memory verdict or physical-device performance has been produced. Do not mark M0 complete or M1 accepted from this record.
+Required raw records and summaries are pending. The Cloud environment startup wait failed with `exec-server connection attempt failed: environment unavailable: managed environment readiness timed out`; no runtime result, baseline percentile, cancellation/memory verdict or physical-device performance has been produced. Do not mark M0 complete or M1 accepted from this record.
 
 PR #178 was merged externally on 2026-12-02 at `43544598a6edb3e8c36d0095b838a2ecdd9c05a6`, before the final browser harness commit. The remaining harness and evidence updates continue on `feat/3dstudio-m0-baseline`. This repository merge is not a runtime acceptance or measured M0 pass.
+
+Recovery requirement: restart or select a working Cloud environment through the client, then inspect the workspace and run the prepared smoke/baseline sequence. The toolset has no environment restart action. No source-code defect, benchmark result or dependency/network cause can be inferred from the executor readiness failure.
