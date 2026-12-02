@@ -92,7 +92,7 @@ export class RectangleSelection
         listen (window, 'blur', () => this.Cancel ()); listen (window, 'resize', () => this.Cancel ());
         listen (window, 'scroll', () => this.Cancel ());
         listen (document, 'visibilitychange', () => { if (document.hidden) { this.Cancel (); } });
-        listen (document, 'keydown', event => { if (event.key === 'Escape' && this.active && !this.ModalOpen ()) { event.preventDefault (); event.stopImmediatePropagation (); this.SetActive (false); } });
+        listen (document, 'keydown', event => { if (event.key === 'Escape' && (this.active || this.drag) && !this.ModalOpen ()) { event.preventDefault (); event.stopImmediatePropagation (); if (this.active) { this.SetActive (false); } else { this.Cancel (); } } });
         this.owner = this.website.auth?.user?.id || null;
         this.unsubscribe = this.website.auth?.Subscribe?.(user => { const owner = user?.id || null; if (owner !== this.owner) { this.owner = owner; this.SetActive (false); } });
     }
@@ -134,9 +134,9 @@ export class RectangleSelection
     }
     Down (event)
     {
-        if (!this.active) { return; }
+        if (!this.active && event.pointerType !== 'mouse' && event.pointerType !== 'pen') { return; }
         if (event.button !== 0 || event.isPrimary === false) { this.Cancel (); return; }
-        if (this.drag || !this.Available () || this.editor.mode !== 'select' || this.website.viewer.navigation.spacePan) { return; }
+        if (this.drag || !this.Available () || this.editor.mode !== 'select' || !this.website.viewer.navigation.enabled || this.website.viewer.navigation.spacePan) { return; }
         const rect = this.canvas.getBoundingClientRect ();
         if (rect.width <= 0 || rect.height <= 0) { return; }
         const point = this.Point (event, rect);
@@ -149,7 +149,7 @@ export class RectangleSelection
     ValidDrag ()
     {
         const drag = this.drag, rect = this.canvas.getBoundingClientRect ();
-        return drag && this.active && this.Available () && this.editor.mode === 'select' && drag.document === this.editor.document && drag.owner === (this.website.auth?.user?.id || null) && ['left', 'top', 'width', 'height'].every (key => Math.abs (rect[key] - drag.rect[key]) < .5) && drag.camera === this.CameraKey () && drag.objects.length === this.editor.document.objects.length && drag.objects.every (([object, rendered], index) => object === this.editor.document.objects[index] && rendered === object.threeObject);
+        return drag && this.Available () && this.editor.mode === 'select' && drag.document === this.editor.document && drag.owner === (this.website.auth?.user?.id || null) && ['left', 'top', 'width', 'height'].every (key => Math.abs (rect[key] - drag.rect[key]) < .5) && drag.camera === this.CameraKey () && drag.objects.length === this.editor.document.objects.length && drag.objects.every (([object, rendered], index) => object === this.editor.document.objects[index] && rendered === object.threeObject);
     }
     Move (event)
     {

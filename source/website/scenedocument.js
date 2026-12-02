@@ -181,10 +181,10 @@ export class SceneDocument
 
 export class SceneHistory
 {
-    constructor (onChange = null) { this.undo = []; this.redo = []; this.onChange = onChange; }
+    constructor (onChange = null) { this.undo = []; this.redo = []; this.onChange = onChange; this.replaying = false; }
     Changed () { if (this.onChange) { this.onChange (); } }
     Push (command) { this.undo.push (command); if (this.undo.length > 50) { this.undo.shift (); } this.redo = []; this.Changed (); }
-    async Undo () { const command = this.undo.pop (); if (command) { await command.undo (); this.redo.push (command); this.Changed (); } }
+    async Undo () { return this.Replay ('undo', this.undo, this.redo); }
     // Merge every step pushed since `start` (an earlier undo.length) into one Undo step.
     Group (start)
     {
@@ -193,6 +193,22 @@ export class SceneHistory
         this.undo.push ({ undo : async () => { for (const step of [...steps].reverse ()) { await step.undo (); } }, redo : async () => { for (const step of steps) { await step.redo (); } } });
         this.Changed (); return true;
     }
-    async Redo () { const command = this.redo.pop (); if (command) { await command.redo (); this.undo.push (command); this.Changed (); } }
+    async Redo () { return this.Replay ('redo', this.redo, this.undo); }
+    async Replay (action, source, destination)
+    {
+        if (this.replaying || !source.length) { return; }
+        this.replaying = true;
+        const command = source.pop ();
+        try {
+            await command[action] ();
+            destination.push (command);
+        } catch (error) {
+            source.push (command);
+            throw error;
+        } finally {
+            this.replaying = false;
+        }
+        this.Changed ();
+    }
 }
 

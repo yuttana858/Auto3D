@@ -1,3 +1,4 @@
+import { BindEnter } from './fieldkeyboard.js';
 import { VisibleSceneBounds } from '../engine/viewer/fitview.js';
 import { ReleaseWebGLRenderer } from './webglcleanup.js';
 import { Coord3D } from '../engine/geometry/coord3d.js';
@@ -7,6 +8,7 @@ import { PreparePackagingPresentations } from './packagingadapter.js';
 import { SceneGroups, ExpandSceneGroups, SelectedSceneGroups } from './scenegroups.js';
 import { GroupSceneObjects, UngroupSceneObjects } from './scenegroupactions.js';
 import { RectangleSelection } from './rectangleselection.js';
+import { SelectionOutline } from './selectionoutline.js';
 import { FloatingPanel } from './floatingpanel.js';
 import { FacingTool } from './facingtool.js';
 import { CommandBar } from './commandbar.js';
@@ -89,18 +91,8 @@ export class SessionEditor
         this.baseSizes = new WeakMap (); this.recoveryWriter = new RecoveryWriter (); this.recoveryRevision = 0;
         this.library = new ModelLibrary (this); this.buttons = new Map (); this.dirty = false; this.recoveryTimer = null; this.recoveryPromptOpen = false; this.recoveryPromptHandled = false;
         const viewer = website.viewer;
-        this.selectionBounds = new THREE.Box3 ();
-        this.selectionBox = new THREE.Box3Helper (this.selectionBounds, 0x5aaee6);
-        this.selectionBox.visible = false;
-        this.selectionBox.renderOrder = 10000;
-        this.selectionBox.frustumCulled = false;
-        if (this.selectionBox.material) {
-            this.selectionBox.material.depthTest = false;
-            this.selectionBox.material.depthWrite = false;
-            this.selectionBox.material.transparent = true;
-            this.selectionBox.material.opacity = 1;
-        }
-        viewer.scene.add (this.selectionBox); this.facing = new FacingTool (this);
+        this.selectionOutline = new SelectionOutline ();
+        this.facing = new FacingTool (this);
         this.controls = new TransformControls (viewer.camera, viewer.renderer.domElement); this.controls.setSize (0.8); this.helper = this.controls.getHelper (); viewer.scene.add (this.helper);
         viewer.renderer.domElement.addEventListener ('pointerdown', event => { this.shiftDragRequested = event.shiftKey && this.mode === 'translate'; }, true);
         viewer.navigation.onOrbitStart = () => this.OrbitSelected (false);
@@ -113,7 +105,7 @@ export class SessionEditor
             if (!active && panControlsEnabled !== null) { this.controls.enabled = panControlsEnabled; panControlsEnabled = null; }
         };
         const render = viewer.onRender;
-        viewer.SetRenderHandler ((camera) => { if (render) { render (camera); } if (this.controls.camera !== camera) { this.controls.camera = camera; } this.website.dimensions?.Draw (camera); });
+        viewer.SetRenderHandler ((camera) => { if (render) { render (camera); } if (this.controls.camera !== camera) { this.controls.camera = camera; } this.DrawSelectionOutline (); this.website.dimensions?.Draw (camera); });
         this.controls.addEventListener ('change', () => this.RequestInteractionRender ());
         this.controls.addEventListener ('dragging-changed', (event) => {
             viewer.navigation.enabled = !event.value; viewer.navigation.clickDetector.Cancel ();
@@ -248,7 +240,7 @@ export class SessionEditor
     ModelTools ()
     {
         const toggle = (id, open) => () => this.website.modulePanels ? this.website.modulePanels.Toggle (id, open) : open ();
-        return [['ai', 'AI Generative', toggle ('ai', () => this.website.aiWorkspace?.Open ())], ['packaging', 'Packaging design', toggle ('packaging', () => this.website.packagingPanel?.Open ())], ['primary-products', 'Primary Products', toggle ('primary-products', () => this.website.primaryProductsPanel?.Open ())], ['molded-pulp', 'Molded Pulp', toggle ('molded-pulp', () => this.website.moldedPulpPanel?.Open ())], ['3dstudio', '3Dstudio · primitive modeling', toggle ('3dstudio', () => this.website.studioPanel?.Open ())], ['animation', 'Animation and video', toggle ('animation', () => this.website.animationPanel?.Open ())], ['select', 'Select (V)', () => this.SetMode ('select')], ['box-select', 'Rectangle select (B)', () => this.rectangleSelection.SetActive (!this.rectangleSelection.active)], ['move', 'Move (W)', () => this.SetMode ('translate')], ['rotate', 'Rotate (E)', () => this.SetMode ('rotate')], ['scale', 'Scale (R)', () => this.SetMode ('scale')], ['dimension', 'Dimensions · drag an edge', () => this.website.dimensions.SetActive (!this.website.dimensions.active)], ['duplicate', 'Duplicate object (Ctrl+D)', () => this.Duplicate ()], ['group', 'Group (Ctrl+G)', () => this.GroupObjects ()], ['ungroup', 'Ungroup (Ctrl+Shift+G)', () => this.UngroupObjects ()], ['array', 'Array selected object', () => this.ArrayDialog ()], ['ungroup-array', 'Ungroup array', () => this.UngroupArray ()], ['floor', 'Drop selected object to floor', () => this.DropToFloor ()], ['visible', 'Hide or show object (H)', () => this.ToggleVisibility ()], ['remove', 'Delete object', () => this.Delete ()], ['focus', 'Focus object (F)', () => this.Focus ()], ['fit', 'Fit all objects to screen', () => this.FitScene ()], ['update', 'Update selected model', () => this.UpdateModel ()], ['undo', 'Undo object edit (Ctrl+Z)', () => this.Undo ()], ['redo', 'Redo object edit (Ctrl+Shift+Z)', () => this.Redo ()], ['add', 'Add model', () => this.AddModel ()], ['save', 'Save or open session (Ctrl+S)', () => this.library.SaveDialog (true)], ['export', 'Export', () => this.Export ()], ['library', 'Model library', () => this.library.Open ()], ['commands', 'Command bar', () => this.commandBar.SetVisible (!this.commandBar.visible)]];
+        return [['ai', 'AI Generative', toggle ('ai', () => this.website.aiWorkspace?.Open ())], ['packaging', 'Packaging design', toggle ('packaging', () => this.website.packagingPanel?.Open ())], ['primary-products', 'Primary Products', toggle ('primary-products', () => this.website.primaryProductsPanel?.Open ())], ['molded-pulp', 'Molded Pulp', toggle ('molded-pulp', () => this.website.moldedPulpPanel?.Open ())], ['3dstudio', '3Dstudio · primitive modeling', toggle ('3dstudio', () => this.website.studioPanel?.Open ())], ['animation', 'Animation and video', toggle ('animation', () => this.website.animationPanel?.Open ())], ['select', 'Select (V)', () => this.SetMode ('select')], ['box-select', 'Rectangle select (B)', () => this.rectangleSelection.SetActive (!this.rectangleSelection.active)], ['move', 'Move (W)', () => this.SetMode ('translate')], ['rotate', 'Rotate (E)', () => this.SetMode ('rotate')], ['scale', 'Scale (R)', () => this.SetMode ('scale')], ['dimension', 'Dimensions · drag an edge', () => this.website.dimensions.SetActive (!this.website.dimensions.active)], ['duplicate', 'Duplicate object (Ctrl+D)', () => this.Duplicate ()], ['group', 'Group (Ctrl+G)', () => this.GroupObjects ()], ['ungroup', 'Ungroup (Ctrl+Shift+G)', () => this.UngroupObjects ()], ['array', 'Array selected object', () => this.ArrayDialog ()], ['ungroup-array', 'Ungroup array', () => this.UngroupArray ()], ['floor', 'Drop selected object to floor', () => this.DropToFloor ()], ['visible', 'Hide or show object (H)', () => this.ToggleVisibility ()], ['remove', 'Delete object', () => this.Delete ()], ['focus', 'Focus object (F)', () => this.Focus ()], ['fit', 'Fit all objects to screen', () => this.FitScene ()], ['update', 'Update selected model', () => this.UpdateModel ()], ['undo', 'Undo last edit (Ctrl+Z)', () => this.Undo ()], ['redo', 'Redo last edit (Ctrl+Shift+Z)', () => this.Redo ()], ['add', 'Add model', () => this.AddModel ()], ['save', 'Save or open session (Ctrl+S)', () => this.library.SaveDialog (true)], ['export', 'Export', () => this.Export ()], ['library', 'Model library', () => this.library.Open ()], ['commands', 'Command bar', () => this.commandBar.SetVisible (!this.commandBar.visible)]];
     }
 
     ToolDisabled (key)
@@ -285,16 +277,18 @@ export class SessionEditor
             if (key === 'scale') { this.scaleHeading = heading; }
             for (let axis = 0; axis < 3; axis++) {
                 const label = Element ('label', null, 'XYZ'[axis], group); const input = Element ('input', null, undefined, label); input.type = 'number'; input.step = 'any'; input.setAttribute ('aria-label', title + ' ' + 'XYZ'[axis]); this.inputs.push ({ input, key, axis });
-                input.addEventListener ('blur', () => this.SyncInputs ()); // Show the applied, rounded value after editing.
-                input.addEventListener ('input', () => {
-                    if (!this.selected || !Number.isFinite (input.valueAsNumber)) { return; }
-                    if (key === 'scale') {
-                        this.SetObjectDisplayDimension (this.selected, axis, input.valueAsNumber);
-                        return;
-                    } else {
-                        const vector = [...this.selected[key]]; vector[axis] = key === 'position' ? input.valueAsNumber / (UnitFactor (this.selected.unit, this.website.preferences.units) ?? 1) : input.valueAsNumber; this.TransformSelection ({ [key] : vector }); return;
+                const commit = () => {
+                    if (!this.selected || this.busy || !Number.isFinite (input.valueAsNumber)) { return; }
+                    if (key === 'scale') { this.SetObjectDisplayDimension (this.selected, axis, input.valueAsNumber); }
+                    else {
+                        const vector = [...this.selected[key]];
+                        vector[axis] = key === 'position' ? input.valueAsNumber / (UnitFactor (this.selected.unit, this.website.preferences.units) ?? 1) : input.valueAsNumber;
+                        this.TransformSelection ({ [key] : vector });
                     }
-                });
+                };
+                input.addEventListener ('change', commit);
+                input.addEventListener ('blur', () => this.SyncInputs ());
+                BindEnter ([input], field => field.blur ());
             }
         }
         const space = Element ('select', null, undefined, this.transformPanel); space.setAttribute ('aria-label', 'Transform space'); space.add (new Option ('World', 'world')); space.add (new Option ('Local', 'local')); space.addEventListener ('change', () => this.controls.setSpace (space.value));
@@ -413,8 +407,19 @@ export class SessionEditor
     {
         if (this.readOnly) { throw new Error ('This shared viewer is read-only.'); }
         if (!item.userData || !Object.hasOwn (item.userData, key) || key.startsWith ('_auto3d')) { throw new Error ('User data field not found.'); }
-        delete item.userData[key]; this.MarkDirty ();
+        this.EditUserData (item, values => { delete values[key]; });
         return { objectId : item.id, userData : { ...item.userData } };
+    }
+
+    EditUserData (item, edit)
+    {
+        const before = { ...item.userData };
+        const after = { ...before };
+        edit (after);
+        if (JSON.stringify (before) === JSON.stringify (after)) { return; }
+        item.userData = after;
+        const apply = values => { item.userData = { ...values }; this.UpdateDetails (); };
+        this.PushHistory (() => apply (before), () => apply (after));
     }
 
     RequestInteractionRender ()
@@ -423,7 +428,7 @@ export class SessionEditor
         if (this.interactionFrame) { return; }
         this.interactionFrame = requestAnimationFrame (() => {
             this.interactionFrame = null;
-            this.UpdateSelectionBox (); this.SyncInputs (); this.website.viewer.Render ();
+            this.SyncInputs (); this.website.viewer.Render ();
         });
     }
 
@@ -644,7 +649,7 @@ export class SessionEditor
         this.Status ('Preparing scene display…');
         this.controls.detach (); this.players.forEach ((player) => player.Dispose ()); this.players = [];
         try {
-            if (!this.document.objects.length) { this.selectionBox.visible = false; this.DisposeModelPreview (); this.website.ClearModel (); this.website.SetUIState (1); this.RefreshUI (); return; }
+            if (!this.document.objects.length) { this.DisposeModelPreview (); this.website.ClearModel (); this.website.SetUIState (1); this.RefreshUI (); return; }
             await new Promise (resolve => setTimeout (resolve, 32));
             const output = new ModelToThreeConversionOutput ();
             const root = await new Promise ((resolve, reject) => ConvertModelToThreeObject (this.document.model, new ModelToThreeConversionParams (), output, { onTextureLoaded : () => this.website.viewer.RequestRender (), onModelLoaded : resolve, onError : reject })).catch (error => { output.objectUrls.forEach (URL.revokeObjectURL); throw error; });
@@ -686,7 +691,7 @@ export class SessionEditor
     {
         this.document.ApplyTransform (object);
         if (object.threeObject) { object.threeObject.position.fromArray (object.position); object.threeObject.rotation.set (...object.rotation.map (THREE.MathUtils.degToRad)); object.threeObject.scale.fromArray (object.scale); object.threeObject.updateMatrixWorld (true); }
-        this.website.viewer.UpdateGroundGrid (); this.UpdateSelectionBox (); this.website.sceneEffects?.Refresh (); this.website.viewer.Render (); this.SyncInputs ();
+        this.website.viewer.UpdateGroundGrid (); this.website.sceneEffects?.Refresh (); this.website.viewer.Render (); this.SyncInputs ();
     }
     RecordTransform (object, before)
     {
@@ -705,7 +710,7 @@ export class SessionEditor
         const next = { ...TransformState (primary), ...args }; if (next.scale.some ((value) => !Number.isFinite (value) || Math.abs (value) < 1e-6)) { throw new Error ('Scale components must be nonzero.'); }
         const delta = matrix (next).multiply (matrix (TransformState (primary)).invert ());
         records.forEach ((item) => { const position = new THREE.Vector3 (); const rotation = new THREE.Quaternion (); const scale = new THREE.Vector3 (); delta.clone ().multiply (matrix (item.before)).decompose (position, rotation, scale); const euler = new THREE.Euler ().setFromQuaternion (rotation); item.after = { position : position.toArray (), rotation : [euler.x, euler.y, euler.z].map (THREE.MathUtils.radToDeg), scale : scale.toArray () }; });
-        const apply = (key) => { records.forEach ((item) => { Object.assign (item.object, JSON.parse (JSON.stringify (item[key]))); this.document.ApplyTransform (item.object); const root = item.object.threeObject; if (root) { root.position.fromArray (item.object.position); root.rotation.set (...item.object.rotation.map (THREE.MathUtils.degToRad)); root.scale.fromArray (item.object.scale); root.updateMatrixWorld (true); } }); this.UpdateSelectionBox (); this.SyncInputs (); this.UpdateDetails (); this.website.viewer.UpdateGroundGrid (); this.website.sceneEffects?.Refresh (); this.website.viewer.Render (); };
+        const apply = (key) => { records.forEach ((item) => { Object.assign (item.object, JSON.parse (JSON.stringify (item[key]))); this.document.ApplyTransform (item.object); const root = item.object.threeObject; if (root) { root.position.fromArray (item.object.position); root.rotation.set (...item.object.rotation.map (THREE.MathUtils.degToRad)); root.scale.fromArray (item.object.scale); root.updateMatrixWorld (true); } }); this.SyncInputs (); this.UpdateDetails (); this.website.viewer.UpdateGroundGrid (); this.website.sceneEffects?.Refresh (); this.website.viewer.Render (); };
         apply ('after'); this.history.Push ({ undo : () => apply ('before'), redo : () => apply ('after') }); return { objectIds : objects.map ((object) => object.id) };
     }
 
@@ -756,7 +761,7 @@ export class SessionEditor
             const current = this.website.navigator.GetSelectedMeshId (); if (first && (!current || !current.IsEqual (first))) { this.selecting = true; try { this.website.navigator.SetSelection (new Selection (SelectionType.Mesh, first)); } finally { this.selecting = false; } }
         }
         if (!this.selected && !fromNavigator && this.website.navigator.GetSelectedMeshId ()) { this.website.navigator.SetSelection (null); }
-        this.UpdateSelectionBox (); this.SyncInputs (); this.RefreshUI (); this.UpdateDetails (); this.website.viewer.Render ();
+        this.SyncInputs (); this.RefreshUI (); this.UpdateDetails (); this.website.viewer.Render ();
     }
     SelectionChanged ()
     {
@@ -787,15 +792,12 @@ export class SessionEditor
         return result;
     }
 
-    UpdateSelectionBox ()
+    DrawSelectionOutline ()
     {
-        if (this.packaging?.foldOperation || this.packaging?.presentation?.HasVisiblePreview () || this.arrayOperation || !this.selected?.threeObject?.visible) {
-            this.selectionBox.visible = false;
-            return;
-        }
-        this.selectionBounds.makeEmpty (); (this.SelectedObjects ().length ? this.SelectedObjects () : [this.selected]).forEach ((object) => { if (object.threeObject?.visible) { const include = () => this.selectionBounds.union (new THREE.Box3 ().setFromObject (object.threeObject)); if (this.packaging?.presentation) { this.packaging.presentation.WithOriginal (object, include); } else { include (); } } });
-        this.selectionBox.visible = !this.selectionBounds.isEmpty ();
-        this.selectionBox.updateMatrixWorld (true);
+        if (this.packaging.foldOperation || this.packaging.presentation?.HasVisiblePreview () || this.arrayOperation || this.website.rendering?.running) { return; }
+        const selected = this.SelectedObjects ();
+        const roots = (selected.length ? selected : [this.selected]).map (item => item?.threeObject).filter (root => root?.visible);
+        this.selectionOutline.Draw (this.website.viewer, roots);
     }
 
     SyncInputs ()
@@ -829,8 +831,8 @@ export class SessionEditor
     {
         if (this.rectangleSelection?.active) {
             if (this.website.dimensions?.active || this.facing?.active || this.website.measureTool?.IsActive?.()) { this.rectangleSelection.SetActive (false); }
-            else if (this.busy && this.rectangleSelection.drag) { this.rectangleSelection.Cancel (); }
         }
+        if (this.busy && this.rectangleSelection?.drag) { this.rectangleSelection.Cancel (); }
         this.website?.dimensions?.Draw (this.website.viewer.camera);
         this.website?.primaryProductsPanel?.RefreshAvailability (); this.website?.moldedPulpPanel?.RefreshAvailability (); this.website?.studioPanel?.RefreshAvailability (); this.website?.animationPanel?.Refresh ();
         this.processing?.Sync (this.busy && !this.packaging?.foldOperation && !this.packaging?.dimensionUpdating && this.arrayOperation?.stage !== 'revealing' && !this.website?.rendering?.running); this.commandBar?.SetBusy (this.busy);
@@ -960,13 +962,12 @@ export class SessionEditor
                 const save = () => {
                     const nextKey = keyInput.value.trim ().slice (0, 100);
                     const nextValue = valueInput.value.slice (0, 2000);
-                    if (!nextKey || ['__proto__', 'prototype', 'constructor'].includes (nextKey)) { keyInput.value = key; return; }
-                    if (nextKey !== key) { delete object.userData[key]; }
-                    object.userData[nextKey] = nextValue;
-                    this.MarkDirty ();
+                    if (!nextKey || ['__proto__', 'prototype', 'constructor'].includes (nextKey) || nextKey.startsWith ('_auto3d') || (nextKey !== key && Object.hasOwn (object.userData, nextKey))) { keyInput.value = key; return; }
+                    this.EditUserData (object, values => { if (nextKey !== key) { delete values[key]; } values[nextKey] = nextValue; });
                     key = nextKey;
                 };
                 keyInput.addEventListener ('change', save); valueInput.addEventListener ('change', save);
+                BindEnter ([keyInput, valueInput], field => field.blur ());
                 remove.addEventListener ('click', () => { try { this.RemoveUserData (object, key); } catch (error) { this.Status (error.message); } renderUserData (); });
             });
         };
@@ -977,8 +978,8 @@ export class SessionEditor
                 object.userData ||= {};
                 let index = 1; let key = 'Field ' + index;
                 while (Object.hasOwn (object.userData, key)) { key = 'Field ' + (++index); }
-                object.userData[key] = '';
-                this.MarkDirty (); this.UpdateDetails ();
+                this.EditUserData (object, values => { values[key] = ''; });
+                this.UpdateDetails ();
             });
         }
         panel.Resize ();
@@ -1124,8 +1125,9 @@ export class SessionEditor
             try { apply (input.valueAsNumber, before); this.MarkDirty (); } catch (error) { this.Status (error.message); }
             finally { this.liveDetailsEditing = false; }
         });
-        const finish = () => { if (!before) { return; } const previous = before; before = null; this.RecordTransform (object, previous); this.UpdateDetails (); };
+        const finish = () => { if (!before) { return; } const previous = before; before = null; this.RecordTransform (object, previous); this.SyncLiveDimensions (); };
         input.addEventListener ('change', finish); input.addEventListener ('blur', finish);
+        BindEnter ([input], field => field.blur ());
     }
 
     SetObjectDisplayDimension (object, axis, value, proportional = false)
@@ -1186,12 +1188,13 @@ export class SessionEditor
         const timing = group ('Timing');
         const durationLabel = field (timing, 'Length'); const duration = Element ('input', null, undefined, durationLabel); duration.type = 'number'; duration.min = '0.1'; duration.max = '3600'; duration.step = '0.1'; duration.value = String (timeline.duration); duration.setAttribute ('aria-label', 'Timeline duration in seconds');
         duration.disabled = this.readOnly;
-        duration.addEventListener ('change', () => { timeline.SetDuration (Number (duration.value)); this.MarkDirty (); this.AnimationUI (); });
+        BindEnter ([duration], field => field.blur ());
+        duration.addEventListener ('change', () => { timeline.EditSettings (() => timeline.SetDuration (Number (duration.value)), ['duration', 'rangeStart', 'rangeEnd']); this.MarkDirty (); this.AnimationUI (); });
         const ranges = Element ('div', 'timeline_ranges', undefined, timing);
         const tweenLabel = field (timing, 'Tween'); const tween = Element ('select', null, undefined, tweenLabel); tween.setAttribute ('aria-label', 'Keyframe interpolation'); [['smooth', 'Smooth'], ['linear', 'Linear'], ['step', 'Step']].forEach (([value, label]) => tween.add (new Option (label, value))); tween.value = timeline.interpolation;
         tween.disabled = this.readOnly;
-        tween.addEventListener ('change', () => { timeline.interpolation = tween.value; this.MarkDirty (); });
-        const loopLabel = field (timing, 'Loop', 'timeline_check'); const loop = Element ('input', null, undefined, loopLabel); loopLabel.prepend (loop); loop.type = 'checkbox'; loop.checked = timeline.loop; loop.disabled = this.readOnly; loop.addEventListener ('change', () => { timeline.loop = loop.checked; this.MarkDirty (); });
+        tween.addEventListener ('change', () => { timeline.EditSettings (() => { timeline.interpolation = tween.value; }, ['interpolation']); this.MarkDirty (); });
+        const loopLabel = field (timing, 'Loop', 'timeline_check'); const loop = Element ('input', null, undefined, loopLabel); loopLabel.prepend (loop); loop.type = 'checkbox'; loop.checked = timeline.loop; loop.disabled = this.readOnly; loop.addEventListener ('change', () => { timeline.EditSettings (() => { timeline.loop = loop.checked; }, ['loop']); this.MarkDirty (); });
 
         const capture = group ('Add keyframe');
         const addObject = tool (capture, '+ Scene', 'Keyframe scene state', 'Keyframe every object position, rotation and scale at the current time'); addObject.disabled = this.readOnly || !this.document.objects.length;
@@ -1374,7 +1377,7 @@ export class SessionEditor
         this.website.viewer?.navigation?.StopCameraMovement ();
         const operation = { stage : 'creating', duration, total, cameraAutoFit : options.autoFit !== false && !this.timeline?.cameraKeyframes?.length, placed : 1, cancelled : false };
         operation.check = () => { if (operation.cancelled) { throw new Error ('Array creation canceled.'); } if (this.document !== target || this.website.auth.user?.id !== owner || this.website.accountReady === false || this.readOnly) { throw new Error ('The workspace or account changed during array creation.'); } };
-        this.arrayOperation = operation; if (this.selectionBox) { this.UpdateSelectionBox (); }
+        this.arrayOperation = operation;
         this.busy = true; this.RefreshButtons ();
         this.Status ('Creating an array… 0 / ' + (total - 1) + ' copies');
         try {
@@ -1402,7 +1405,7 @@ export class SessionEditor
             operation.stage = animate ? 'revealing' : 'creating';
             await this.Render (false, () => { if (animate) { added.forEach (object => { object.threeObject.visible = false; }); } });
             this.busy = true; this.RefreshButtons (); operation.check ();
-            if (animate) { if (this.selectionBox) { this.selectionBox.visible = false; } await RevealArray (this, source, added, Math.max (size.y * 1.25, 0.001), operation); operation.check (); }
+            if (animate) { await RevealArray (this, source, added, Math.max (size.y * 1.25, 0.001), operation); operation.check (); }
             this.history.Push ({
                 undo : async () => { source.userData = { ...sourceData }; added.forEach ((object) => this.document.Remove (object)); this.selected = source; await this.Render (); },
                 redo : async () => { groupData (); added.forEach ((object, index) => this.document.Restore (object, firstIndex + index)); this.selected = source; await this.Render (); }
@@ -1415,7 +1418,7 @@ export class SessionEditor
             this.lastArray = { state : operation.cancelled ? 'cancelled' : 'failed', progress : 0, error : error.message };
             this.Status ('Could not create the array. ' + error.message);
             throw error;
-        } finally { this.arrayOperation = null; this.busy = false; this.RefreshButtons (); if (this.selectionBox) { this.selectionBox.visible = false; } }
+        } finally { this.arrayOperation = null; this.busy = false; this.RefreshButtons (); this.website.viewer.RequestRender (); }
     }
 
     ArrayInspect () { const operation = this.arrayOperation; return operation ? { ...(operation.player?.Inspect () || { state : operation.stage, progress : 0 }), stage : operation.stage, placed : operation.placed, total : operation.total, duration : operation.duration, cameraAutoFit : operation.cameraAutoFit, framing : operation.framing || null } : this.lastArray || { state : 'idle', progress : 0 }; }
@@ -1465,7 +1468,7 @@ export class SessionEditor
         if (this.readOnly || this.busy) { return; }
         const objects = this.SelectedObjects ().length ? this.SelectedObjects () : [this.selected].filter (Boolean); if (!objects.length) { return; }
         const records = objects.map ((object) => ({ object, index : this.document.objects.indexOf (object) })); objects.forEach ((object) => this.document.Remove (object));
-        this.history.Push ({ undo : async () => { records.forEach ((item) => this.document.Restore (item.object, item.index)); this.selected = objects[0]; await this.Render (); }, redo : async () => { objects.forEach ((object) => this.document.Remove (object)); this.selected = null; await this.Render (); } }); this.selected = null; this.selectedIds.clear (); await this.Render (); this.Status ('Deleted ' + objects.length + ' object(s) · Undo is available');
+        this.history.Push ({ undo : async () => { records.forEach ((item) => this.document.Restore (item.object, item.index)); this.selected = objects[0]; this.selectedIds = new Set (objects.map (object => object.id)); await this.Render (); }, redo : async () => { objects.forEach ((object) => this.document.Remove (object)); this.selected = null; this.selectedIds.clear (); await this.Render (); } }); this.selected = null; this.selectedIds.clear (); await this.Render (); this.Status ('Deleted ' + objects.length + ' object(s) · Undo is available');
     }
     ToggleVisibility ()
     {
@@ -1502,8 +1505,8 @@ export class SessionEditor
         this.website.viewer.FitBoundsToWindow (bounds, true);
         return { focused : true, objectIds : this.SelectedObjects ().filter (object => object.visible !== false && VisibleSceneBounds (object.threeObject)).map (object => object.id) };
     }
-    async Undo () { await this.history.Undo (); this.RefreshUI (); }
-    async Redo () { await this.history.Redo (); this.RefreshUI (); }
+    async Undo () { if (!this.busy && !this.readOnly) { await this.history.Undo (); this.RefreshUI (); } }
+    async Redo () { if (!this.busy && !this.readOnly) { await this.history.Redo (); this.RefreshUI (); } }
 
     CaptureView ()
     {
@@ -1647,18 +1650,22 @@ export class SessionEditor
     }
     KeyDown (event)
     {
-        if (this.website.modulePanels?.overlay?.open) { return; }
         if ((this.website?.auth && !this.website.auth.user) || this.readOnly || typeof event.key !== 'string') { return; }
         const modified = event.ctrlKey || event.metaKey; const key = event.key.toLowerCase ();
         const target = event.target;
-        const textEditing = target.closest?.('textarea, [contenteditable="true"]') || (target.matches?.('input') && ['text', 'search', 'email', 'url', 'password', 'number'].includes (target.type));
-        if (this.busy || (textEditing && !(modified && key === 'z' && !target.matches?.(':focus')))) { return; }
-        if (target.closest?.('dialog') && !(modified && key === 'z')) { return; }
+        const historyKey = modified && !event.altKey && (key === 'z' || key === 'y');
+        if (this.busy || event.defaultPrevented || event.isComposing || target.isContentEditable || target.closest?.('input, textarea, select, [role="textbox"]')) { return; }
+        const moduleOverlay = this.website.modulePanels?.overlay;
+        if (moduleOverlay?.open) {
+            if (!historyKey || !moduleOverlay.contains (target) || target.closest?.('dialog') !== moduleOverlay) { return; }
+        } else if (document.querySelector ('dialog[open]') && !(historyKey && target.closest?.('dialog[data-scene-history][open]'))) { return; }
+        const deletion = key === 'delete' || key === 'backspace';
+        if ((deletion && (!this.selected || target.closest?.('dialog, [role="dialog"]'))) || (event.repeat && (historyKey || deletion))) { return; }
         if (!modified && !event.altKey && ['x', 'y', 'z'].includes (key) && this.mode === 'rotate') { this.SetRotationAxisOverride (key.toUpperCase ()); return; }
         let action = null;
         if (modified && !event.altKey && key === 'g') { action = () => event.shiftKey ? this.UngroupObjects () : this.GroupObjects (); }
-        else if (modified && key === 's') { action = () => this.library.SaveDialog (true); } else if (modified && key === 'd') { action = () => this.Duplicate (); } else if (modified && key === 'c' && this.SelectedObjects ().length) { action = () => this.sessions.Copy (); } else if (modified && key === 'v' && this.sessions?.clipboard) { action = () => this.sessions.Paste (); } else if (modified && key === 'z') { action = () => event.shiftKey ? this.Redo () : this.Undo (); }
-        else if (!modified && !event.altKey) { action = ({ v : () => this.SetMode ('select'), b : () => this.rectangleSelection.SetActive (!this.rectangleSelection.active), w : () => this.SetMode ('translate'), e : () => this.SetMode ('rotate'), r : () => this.SetMode ('scale'), f : () => this.Focus (), h : () => this.ToggleVisibility (), delete : () => this.Delete () })[key]; }
+        else if (modified && key === 's') { action = () => this.library.SaveDialog (true); } else if (modified && key === 'd') { action = () => this.Duplicate (); } else if (modified && key === 'c' && this.SelectedObjects ().length) { action = () => this.sessions.Copy (); } else if (modified && key === 'v' && this.sessions?.clipboard) { action = () => this.sessions.Paste (); } else if (historyKey) { action = () => key === 'y' || event.shiftKey ? this.Redo () : this.Undo (); }
+        else if (!modified && !event.altKey) { action = ({ v : () => this.SetMode ('select'), b : () => this.rectangleSelection.SetActive (!this.rectangleSelection.active), w : () => this.SetMode ('translate'), e : () => this.SetMode ('rotate'), r : () => this.SetMode ('scale'), f : () => this.Focus (), h : () => this.ToggleVisibility (), delete : () => this.Delete (), backspace : () => this.Delete () })[key]; }
         if (action) { event.preventDefault (); this.Run (action); }
     }
 }

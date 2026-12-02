@@ -131,7 +131,7 @@ export class MoldedPulpPanel
         });
         // Fields without live updates (form depth) stay dirty until their action button commits them.
         input.addEventListener ('change', () => { if (!live) { return; } field.dirty = false; if (Number.isFinite (input.valueAsNumber) || nullable && input.value === '') { this.Change ({ [key] : this.Read (key) }, true); } });
-        input.addEventListener ('keydown', event => { if (event.key === 'Enter') { input.dispatchEvent (new Event ('change')); if (key === 'formDepthMm') { this.depthButton.click (); } } });
+        input.addEventListener ('keydown', event => { if (event.key === 'Enter' && !event.isComposing && !event.repeat) { event.preventDefault (); if (key === 'formDepthMm') { this.depthButton.click (); } else { input.dispatchEvent (new Event ('change')); } } });
     }
     Read (key)
     {

@@ -39,6 +39,7 @@ export class ModulePanels
         }
         this.overlay = document.createElement ('dialog'); this.overlay.className = 'module_extended_view workspace_panel'; this.overlay.setAttribute ('aria-label', 'Extended module'); document.body.appendChild (this.overlay);
         this.overlay.addEventListener ('cancel', event => { event.preventDefault (); if (this.extended) { website.sessionEditor.Run (() => this.Set (this.extended.id, 'minimal')); } });
+        this.overlay.addEventListener ('keydown', event => { if (event.ctrlKey || event.metaKey) { website.sessionEditor.KeyDown (event); } }, true);
         // Native modal inertness blocks background pointer/focus; stop bubbled scene shortcuts as well.
         for (const type of ['keydown', 'keyup', 'wheel', 'pointerdown', 'pointerup', 'click', 'contextmenu']) { this.overlay.addEventListener (type, event => event.stopPropagation ()); }
         this.Register ('upload', { side : 'left', title : 'Model upload', body : document.getElementById ('upload_panel_content'), mode : 'minimal' });
