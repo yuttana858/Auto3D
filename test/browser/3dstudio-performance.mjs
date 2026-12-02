@@ -84,6 +84,7 @@ const report = {
 };
 let browser = null, context = null, page = null, totalTimer = null;
 const network = [], workerEvents = [], pageErrors = [];
+const loadedAssets = new Map (), assetCaptureTasks = [];
 const isStudioAsset = url => /\/3dstudio\/(?:3dstudio\.(?:module|worker)\.js|manifold\.wasm)(?:[?#]|$)/.test (url);
 const isStudioWorker = url => /3dstudio\.worker\.js|studio-benchmark-worker/.test (url);
 function Bounded (promise, label, timeout = 60000)
@@ -140,6 +141,19 @@ async function Run ()
             network.push ({ url: request.url (), resourceType: request.resourceType (), at: new Date ().toISOString () });
         }
     });
+    context.on ('response', response => {
+        const url = response.url ();
+        if (!(isStudioAsset (url) || /\/o3dv\.website(?:\.min)?\.js(?:[?#]|$)/.test (url)) || loadedAssets.has (url)) { return; }
+        loadedAssets.set (url, { status: 'pending' });
+        const task = (async () => {
+            const contentLength = Number (response.headers ()['content-length']);
+            if (Number.isFinite (contentLength) && contentLength > 64 * 1024 * 1024) { throw new Error ('Loaded asset exceeds identity-capture limit.'); }
+            const bytes = await Bounded (response.body (), 'loaded asset body identity', 30000);
+            if (bytes.length > 64 * 1024 * 1024) { throw new Error ('Loaded decoded asset exceeds identity-capture limit.'); }
+            loadedAssets.set (url, { status: 'captured', responseStatus: response.status (), bytes: bytes.length, sha256: createHash ('sha256').update (bytes).digest ('hex') });
+        })().catch (error => { loadedAssets.set (url, { status: 'unavailable', error: error.message }); });
+        assetCaptureTasks.push (task);
+    });
     page.on ('worker', worker => {
         if (!isStudioWorker (worker.url ())) { return; }
         const entry = { id: workerEvents.length + 1, url: worker.url (), openedAt: new Date ().toISOString (), closedAt: null };
@@ -194,8 +208,10 @@ async function Run ()
         }
         probe.snapshot = () => {
             const geometries = new Set (), materials = new Set (), textures = new Set ();
+            let triangles = 0, meshInstances = 0;
             probe.root?.traverse (object => {
                 if (object.geometry) { geometries.add (object.geometry); }
+                if (object.isMesh && object.geometry?.attributes?.position) { meshInstances++; triangles += (object.geometry.index?.count || object.geometry.attributes.position.count) / 3; }
                 for (const material of (Array.isArray (object.material) ? object.material : object.material ? [object.material] : [])) {
                     materials.add (material);
                     for (const value of Object.values (material)) { if (value?.isTexture) { textures.add (value); } }
@@ -205,7 +221,7 @@ async function Run ()
             return {
                 at: performance.now (), rootRevision: probe.rootRevision,
                 jsHeap: memory ? { usedBytes: memory.usedJSHeapSize, totalBytes: memory.totalJSHeapSize, limitBytes: memory.jsHeapSizeLimit, source: 'performance.memory; browser estimate' } : null,
-                mainRoot: { geometries: geometries.size, materials: materials.size, textures: textures.size },
+                mainRoot: { geometries: geometries.size, materials: materials.size, textures: textures.size, meshInstances, triangles },
                 renderer: probe.viewer ? { memoryCounts: { ...probe.viewer.renderer.info.memory }, programs: probe.viewer.renderer.info.programs?.length ?? null } : null,
                 wasmLiveBytes: null, gpuBytes: null
             };
@@ -266,11 +282,23 @@ async function Run ()
         if (!resource) { throw new Error ('Could not find the actual built Studio module URL.'); }
         return resource.name;
     });
+    const mainBundleUrl = await page.evaluate (() => {
+        const pattern = /\/o3dv\.website(?:\.min)?\.js(?:[?#]|$)/;
+        const script = [...document.scripts].find (entry => pattern.test (entry.src));
+        const resource = performance.getEntriesByType ('resource').find (entry => pattern.test (entry.name));
+        const url = script?.src || resource?.name;
+        if (!url) { throw new Error ('Could not identify the actual loaded main application bundle.'); }
+        return url;
+    });
     const workerAddress = new URL ('./3dstudio.worker.js', moduleUrl);
     workerAddress.search = new URL (moduleUrl).search;
     const workerUrl = workerAddress.href;
-    report.assets = { moduleUrl, workerUrl, fixtureUrl, localHashes: {} };
-    for (const relative of ['build/website/3dstudio/3dstudio.module.js', 'build/website/3dstudio/3dstudio.worker.js', 'build/website/3dstudio/manifold.wasm', 'build/website/o3dv.website.min.js']) {
+    const wasmAddress = new URL ('./manifold.wasm', moduleUrl);
+    wasmAddress.search = new URL (moduleUrl).search;
+    const wasmUrl = wasmAddress.href;
+    report.assets = { mainBundleUrl, moduleUrl, workerUrl, wasmUrl, fixtureUrl, localHashes: {} };
+    const mappedAssets = [mainBundleUrl, moduleUrl, workerUrl, wasmUrl].map (url => decodeURIComponent (new URL (url).pathname).match (/\/(build\/[a-zA-Z0-9_./-]+)$/)?.[1]).filter (Boolean);
+    for (const relative of new Set (mappedAssets)) {
         try { const bytes = await readFile (relative); report.assets.localHashes[relative] = { bytes: bytes.length, sha256: createHash ('sha256').update (bytes).digest ('hex') }; }
         catch (error) { report.assets.localHashes[relative] = { unavailable: error.code || error.message }; }
     }
@@ -337,6 +365,9 @@ async function Run ()
         report.samples.workerCold.push ({ sample, ...result });
     }
     await page.evaluate (workerUrl => { const probe = window.__studioBench; probe.warmClient = probe.newClient (workerUrl); }, workerUrl);
+    report.warmWorkerInitialization = await Bounded (page.evaluate (() => {
+        const probe = window.__studioBench; return probe.evaluate (probe.warmClient, 'box-small');
+    }), 'separate warm-client initialization', 20000);
     for (const fixtureId of fixtureIds) {
         const samples = [];
         for (let iteration = -config.warmups; iteration < config.samples; iteration++) {
@@ -557,6 +588,8 @@ async function Run ()
     assert.equal ((await Command ('scene.inspect')).objects.length, 1, 'reopen preserves object count');
     report.archive = { bytes: bytes.length, saveUiAndDownloadAndNodeValidationMs: savedAt - saveStarted, reopenUiAndControllerMs: performance.now () - savedAt, authoringPreserved: true };
 
+    const navigationResources = await page.evaluate (() => window.__studioBench.snapshot ());
+    const navigationBefore = await page.evaluate (() => ({ camera: JSON.parse (JSON.stringify (window.__studioBench.viewer.GetCamera ())), bounds: window.__studioBench.bounds () }));
     await page.evaluate (() => {
         const probe = window.__studioBench;
         probe.frameTimes = []; probe.frameActive = true;
@@ -582,14 +615,34 @@ async function Run ()
         const probe = window.__studioBench; probe.frameActive = false;
         if (probe.frameRequest !== null) { cancelAnimationFrame (probe.frameRequest); }
         const times = probe.frameTimes;
-        return { timestamps: times, intervals: times.slice (1).map ((time, index) => time - times[index]), longTasks: probe.longTasks.filter (entry => entry.startTime >= times[0] && entry.startTime <= times.at (-1)) };
+        const draws = probe.draws.filter (entry => entry.at >= times[0] && entry.at <= times.at (-1));
+        return { timestamps: times, intervals: times.slice (1).map ((time, index) => time - times[index]), cpuSubmissions: draws, cpuSubmissionIntervals: draws.slice (1).map ((entry, index) => entry.at - draws[index].at), longTasks: probe.longTasks.filter (entry => entry.startTime >= times[0] && entry.startTime <= times.at (-1)) };
     });
-    report.navigation = { action: 'scripted right-button orbit', durationMs: performance.now () - frameStarted, ...frameData, timing: Summary (frameData.intervals) };
+    const navigationAfter = await page.evaluate (() => JSON.parse (JSON.stringify (window.__studioBench.viewer.GetCamera ())));
+    assert.notDeepEqual (navigationAfter, navigationBefore.camera, 'scripted orbit changes the actual scene camera');
+    assert.ok (frameData.cpuSubmissions.length > 1, 'navigation submits actual renderer work');
+    report.navigation = {
+        cameraBefore: navigationBefore.camera, cameraAfter: navigationAfter,
+        action: 'scripted right-button orbit',
+        observation: 'RAF callback cadence and renderer CPU submissions; neither is a GPU-present timestamp.',
+        fixture: {
+            name: 'single edited box after archive round trip; not the standard torus assembly',
+            objectCount: 1, nodes: expected.nodes.length, parameters: expected.nodes[0].parameters, bounds: navigationBefore.bounds,
+            definitionSha256: createHash ('sha256').update (CanonicalFixtureJSON (expected)).digest ('hex'),
+            resources: navigationResources
+        },
+        durationMs: performance.now () - frameStarted, ...frameData,
+        rafCallbackTiming: Summary (frameData.intervals),
+        cpuSubmissionTiming: Summary (frameData.cpuSubmissionIntervals)
+    };
     await Resources ('after-reopen-and-navigation');
     // Hash served assets after timed operations, so identity checks do not warm
     // the lazy-load samples. Local hashes are compared only for mapped paths.
+    await Promise.all (assetCaptureTasks);
+    report.assets.loadedResponses = Object.fromEntries (loadedAssets);
+    assert.equal (loadedAssets.get (mainBundleUrl)?.status, 'captured', 'actual loaded main bundle identity must be available');
     report.assets.servedHashes = {};
-    for (const url of [moduleUrl, workerUrl, new URL ('./manifold.wasm', moduleUrl).href]) {
+    for (const url of [mainBundleUrl, moduleUrl, workerUrl, wasmUrl]) {
         const response = await context.request.get (url, { timeout: 30000 });
         assert.ok (response.ok (), 'served benchmark asset: ' + response.status () + ' ' + url);
         const contentLength = Number (response.headers ()['content-length']);
@@ -598,10 +651,13 @@ async function Run ()
         assert.ok (bytes.length <= 64 * 1024 * 1024, 'bounded decoded asset bytes');
         const sha256 = createHash ('sha256').update (bytes).digest ('hex');
         const pathname = decodeURIComponent (new URL (url).pathname), match = pathname.match (/\/(build\/[a-zA-Z0-9_./-]+)$/);
+        const loaded = loadedAssets.get (url);
+        if (loaded?.status === 'captured') { assert.equal (sha256, loaded.sha256, 'loaded and final served artifact stay identical: ' + url); }
         let localMatch = null;
         if (match) {
             const local = await readFile (match[1]);
             localMatch = createHash ('sha256').update (local).digest ('hex') === sha256;
+            assert.equal (report.assets.localHashes[match[1]]?.sha256, sha256, 'local artifact is stable throughout measurement: ' + match[1]);
             assert.equal (localMatch, true, 'served artifact matches this checkout: ' + match[1]);
         }
         report.assets.servedHashes[url] = { bytes: bytes.length, sha256, mappedLocalPath: match?.[1] || null, localMatch };
@@ -634,8 +690,8 @@ try {
     if (browser) { await browser.close ().catch (error => report.errors.push ({ cleanup: error.message })); }
     report.requests = network; report.workers = workerEvents; report.pageErrors = pageErrors;
     report.source.atEnd = { commit: Git ('rev-parse', 'HEAD'), dirty: Git ('status', '--porcelain') };
-    if (report.source.commit && report.source.atEnd.commit !== report.source.commit) {
-        report.status = 'failed'; process.exitCode = 1; report.errors.push ({ message: 'Checkout commit changed during benchmark.' });
+    if (report.source.commit && (report.source.atEnd.commit !== report.source.commit || report.source.atEnd.dirty !== report.source.dirty)) {
+        report.status = 'failed'; process.exitCode = 1; report.errors.push ({ message: 'Checkout commit or tracked/untracked source status changed during benchmark.' });
     }
     if (report.errors.some (error => error.cleanup)) { report.status = 'failed'; process.exitCode = 1; }
     report.finishedAt = new Date ().toISOString ();
