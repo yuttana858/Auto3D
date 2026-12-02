@@ -6,7 +6,7 @@ Activated by the user on 2026-12-02: proceed through the approved milestones, re
 
 Deliver the [advanced modeling plan](3dstudio-advanced-modeling-plan.md) through independently reviewed M0–M6 increments: profiles, patterns and assemblies, exact finishing, controlled curves/deformation, editable intro recipes and the approved freeform mesh scope. Keep UI and agents on the same bounded services, retain editable history/materials/labels, and validate each milestone before marking it complete.
 
-Current integration branch: `feat/3dstudio-m0-baseline`, [draft PR #179](https://github.com/yuttana858/Auto3D/pull/179). [PR #178](https://github.com/yuttana858/Auto3D/pull/178) was merged externally at `43544598a6edb3e8c36d0095b838a2ecdd9c05a6` while browser-harness preparation was finishing. The remaining browser harness and validation records continue here; M0 execution is still pending. Runtime baseline: main `4d99dd972dc49d52d325a5a132f13310b1761cff`, Auto3D 1.0.0 / 3Dstudio 0.1.0 / Primary Products 0.19.0 / Packaging 1.18.0 / Molded Pulp 0.4.0.
+Current preparation branch: `feat/3dstudio-profile-contracts`, stacked on the timeline test-fixture repair in [draft PR #180](https://github.com/yuttana858/Auto3D/pull/180). PRs #178 and #179 are merged; main is `42b31587c8381a469f63901280c8f7977caae70e`. Current code versions: Auto3D 1.0.1 / 3Dstudio 0.1.0 / Primary Products 0.19.0 / Packaging 1.18.0 / Molded Pulp 0.4.0. The original planned runtime baseline was `4d99dd972dc49d52d325a5a132f13310b1761cff`; no measurements ran, so record the actual tested candidate when execution becomes available.
 
 This repository record is the execution goal and handoff. It does not create a scheduled background process.
 
@@ -17,7 +17,7 @@ This repository record is the execution goal and handoff. It does not create a s
 - Preserve other workstreams and existing edits. Stack related increments in the integration draft; inspect remote changes before updating it.
 - Assign separate build/interface and performance reviewers at each milestone's design and implementation gates, following the [review protocol](3dstudio-milestone-reviews.md).
 - Report each accepted milestone with its concrete user/agent outcome, versions, commit/PR, tests, measured performance, limitations and next milestone. Report blockers when found; never label missing evidence as passing.
-- Use local validation and bounded synthetic fixtures. Keep draft CI policy; do not increase spending limits or bypass required checks.
+- Use bounded synthetic fixtures and the owner's requested Modal CI workflow for validation. Keep draft PRs and do not dispatch or retry hosted GitHub Actions jobs. Focused local development checks may supplement the final runner evidence when execution is available. Do not increase spending limits or bypass required checks.
 - Treat optional backend/tool choices as decisions within the approved plan. Record their evidence and chosen scope before implementation; do not silently drop milestone requirements.
 - Maintain milestone records, the program status and release notes as work progresses.
 
@@ -26,7 +26,7 @@ This repository record is the execution goal and handoff. It does not create a s
 | Milestone | Status | Current evidence / next action |
 | --- | --- | --- |
 | M0 — preparation/baseline | Blocked: design reviews passed, runtime unavailable | [Resolved contracts](validation/3dstudio/m0-contracts.md) and [review record](validation/3dstudio/m0-review.md). Node/browser harnesses are prepared and source-approved for execution. Cloud startup failed with managed environment readiness timeout; no runtime baseline has run. A working execution environment is required. |
-| M1 — profiles | Planned | Depends on M0 review/baseline; requires typed profile outputs and genuine preview transactions. |
+| M1 — profiles | Preparation in progress; not accepted | Independent internal source/frame schema and complexity preparation is being developed without production integration. Full M1 still depends on M0 runtime baseline, topology validation, typed graph outputs, preview transactions, UI/MCP parity and measured acceptance. |
 | M2 — patterns/reuse | Planned | Follows M1. |
 | M3a — exact-kernel spike | Planned; can run in parallel | Compare explicit capabilities and measured prototypes. |
 | M3b — exact finishing | Planned | Requires selected validated backend and M1 foundation. |
@@ -51,3 +51,11 @@ Read this goal, the plan, review protocol and current repository instructions be
 ## Current blocker
 
 The selected Cloud environment failed to start: `exec-server connection attempt failed: environment unavailable: managed environment readiness timed out`. The client also reported failure to query executor configuration capabilities. The startup wait completed with failure; this is not a test failure. Available environment tools can change configuration but do not expose a restart action. Resume execution after the user restarts or selects a working environment; verify its identity, inspect/preserve workspace edits and check out the current draft head before running the prepared harnesses. No hosted Actions retry or configuration/credential change was attempted as a substitute.
+
+## Continuation: Modal CI and independent profile preparation
+
+The owner requested Modal CI for continued validation on 2026-12-02. At the reviewed remote state (`main` `42b31587`, PR #180 `27d10ae1`, PR #181 `82ef6544`), `docs/actions-cost-control.md` still has blob `b9e0969371e31798bab7cf7cd813632ae8ac1a40`, last changed on November 30, and no Modal instructions. Its current hosted `ubuntu-latest` workflow is not a Modal runner. The related CAD conversion/deployment workers are not a substitute. The updated workflow location is pending; do not claim a Modal run or green validation until the exact runner and candidate results are available.
+
+The prior environment startup failure remains recorded above. A fresh readiness wait is in progress in the current task; no local command or benchmark has executed. The fixture repair in PR #180 addresses the separately confirmed GitHub test failure (`this.Status is not a function`) without changing production code or visibility assertions.
+
+While execution is pending, the independent reviewers approved a bounded M1 preparation slice: an internal source/frame schema reader and complexity estimates, with no production graph, kernel, module entry point, UI, commands or archive integration. Schema-valid source data is not topology-certified or eligible for modeling on that basis alone. This preparation does not complete M0 or M1, replace the required geometry/interaction tests, or authorize claiming unmeasured performance.
