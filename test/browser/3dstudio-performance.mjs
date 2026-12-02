@@ -306,6 +306,26 @@ async function Run ()
     }, fixtureIds);
     assert.equal (browserFixtures.version, StudioFixtureVersion);
     for (const fixture of fixtures) { assert.equal (browserFixtures.values.find (value => value.id === fixture.id)?.sha256, fixture.sha256, 'browser fixture identity ' + fixture.id); }
+
+    report.schemaRejection = await page.evaluate (async workerUrl => {
+        const probe = window.__studioBench, records = [];
+        for (const fixtureId of ['schema-over-limit', 'schema-dimension-limit', 'schema-unknown-field']) {
+            const fixture = probe.fixtures.CreateStudioBenchmarkFixture (fixtureId);
+            let created = 0;
+            const client = new probe.module.StudioWorkerClient ({ workerUrl, workerFactory: url => { created++; return new Worker (url, { type: 'module' }); } });
+            probe.clients.push (client);
+            const started = performance.now ();
+            let message = null;
+            try { await client.evaluate (fixture.definition); }
+            catch (error) { message = error.message; }
+            finally { client.dispose (); probe.clients = probe.clients.filter (item => item !== client); }
+            if (message === null || !message.includes (fixture.expected.messageIncludes) || created !== 0) {
+                throw new Error ('Schema fixture failed pre-worker rejection: ' + fixtureId + ', workers=' + created + ', error=' + message);
+            }
+            records.push ({ fixtureId, elapsedMs: performance.now () - started, workerCreations: created, error: message });
+        }
+        return records;
+    }, workerUrl);
     for (let sample = 0; sample < config.cold; sample++) {
         const result = await Bounded (page.evaluate (async workerUrl => {
             const probe = window.__studioBench, client = probe.newClient (workerUrl);
@@ -598,6 +618,11 @@ try {
     if (context) { await context.close ().catch (error => report.errors.push ({ cleanup: error.message })); }
     if (browser) { await browser.close ().catch (error => report.errors.push ({ cleanup: error.message })); }
     report.requests = network; report.workers = workerEvents; report.pageErrors = pageErrors;
+    report.source.atEnd = { commit: Git ('rev-parse', 'HEAD'), dirty: Git ('status', '--porcelain') };
+    if (report.source.commit && report.source.atEnd.commit !== report.source.commit) {
+        report.status = 'failed'; process.exitCode = 1; report.errors.push ({ message: 'Checkout commit changed during benchmark.' });
+    }
+    if (report.errors.some (error => error.cleanup)) { report.status = 'failed'; process.exitCode = 1; }
     report.finishedAt = new Date ().toISOString ();
     await mkdir (path.dirname (config.output), { recursive: true });
     await writeFile (config.output, JSON.stringify (report, null, 2) + '\n');
