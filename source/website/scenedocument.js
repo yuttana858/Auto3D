@@ -6,6 +6,11 @@ import { Matrix } from '../engine/geometry/matrix.js';
 import { Transformation } from '../engine/geometry/transformation.js';
 import { Direction } from '../engine/geometry/geometry.js';
 
+export function CloneMaterialPalette (palette)
+{
+    return palette ? Object.fromEntries (Object.entries (palette).map (([id, material]) => [id, CloneSurface (material)])) : undefined;
+}
+
 export function CloneSurface (material)
 {
     const copy = new material.constructor ();
@@ -153,7 +158,7 @@ export class SceneDocument
         const meshMap = new Map (); object.node.EnumerateMeshIndices ((index) => meshMap.set (index, index));
         const node = CopyNodeTree (object.node, this.model.root, meshMap);
         const copy = { ...object, id : crypto.randomUUID (), node, name : object.name + ' copy', threeObject : null, position : [...object.position], rotation : [...object.rotation], scale : [...object.scale], userData : { ...(object.userData || {}) }, hiddenParts : [...(object.hiddenParts || [])], keyframes : [], visibilityKeys : [] };
-        delete copy.player; this.objects.push (copy); this.ApplyTransform (copy); return copy;
+        if (object.studioMaterials) { copy.studioMaterials = CloneMaterialPalette (object.studioMaterials); } delete copy.player; this.objects.push (copy); this.ApplyTransform (copy); return copy;
     }
 
     Duplicate (object)
@@ -163,6 +168,7 @@ export class SceneDocument
         asset.root = asset.root.GetChildNode (0);
         const copy = this.AddImported (asset, object.name + ' copy', Direction.Y, false);
         copy.packagingProfile = object.packagingProfile ? JSON.parse (JSON.stringify (object.packagingProfile)) : undefined; copy.unit = object.unit; copy.hiddenParts = [...(object.hiddenParts || [])]; copy.userData = { ...(object.userData || {}) }; copy.castShadow = object.castShadow !== false; copy.receiveShadow = object.receiveShadow !== false;
+        if (object.studioMaterials) { copy.studioMaterials = CloneMaterialPalette (object.studioMaterials); }
         if (object.animationAsset) { copy.animationAsset = object.animationAsset; copy.playback = { ...object.playback, playing : false }; }
         copy.position = [...object.position]; copy.rotation = [...object.rotation]; copy.scale = [...object.scale];
         let minX = Infinity; let maxX = -Infinity;
@@ -175,10 +181,10 @@ export class SceneDocument
 
 export class SceneHistory
 {
-    constructor (onChange = null) { this.undo = []; this.redo = []; this.onChange = onChange; }
+    constructor (onChange = null) { this.undo = []; this.redo = []; this.onChange = onChange; this.replaying = false; }
     Changed () { if (this.onChange) { this.onChange (); } }
     Push (command) { this.undo.push (command); if (this.undo.length > 50) { this.undo.shift (); } this.redo = []; this.Changed (); }
-    async Undo () { const command = this.undo.pop (); if (command) { await command.undo (); this.redo.push (command); this.Changed (); } }
+    async Undo () { return this.Replay ('undo', this.undo, this.redo); }
     // Merge every step pushed since `start` (an earlier undo.length) into one Undo step.
     Group (start)
     {
@@ -187,6 +193,22 @@ export class SceneHistory
         this.undo.push ({ undo : async () => { for (const step of [...steps].reverse ()) { await step.undo (); } }, redo : async () => { for (const step of steps) { await step.redo (); } } });
         this.Changed (); return true;
     }
-    async Redo () { const command = this.redo.pop (); if (command) { await command.redo (); this.undo.push (command); this.Changed (); } }
+    async Redo () { return this.Replay ('redo', this.redo, this.undo); }
+    async Replay (action, source, destination)
+    {
+        if (this.replaying || !source.length) { return; }
+        this.replaying = true;
+        const command = source.pop ();
+        try {
+            await command[action] ();
+            destination.push (command);
+        } catch (error) {
+            source.push (command);
+            throw error;
+        } finally {
+            this.replaying = false;
+        }
+        this.Changed ();
+    }
 }
 

@@ -1,3 +1,4 @@
+import { BindEnter } from './fieldkeyboard.js';
 import * as THREE from 'three';
 import { WorkspaceDialog } from './modellibrary.js';
 import { SetEmissionStrength, CaptureUVs, RestoreUVs, SurfaceTextureSlots, TextureForSlot, OriginalTexture, ApplyMaterialRelief, EffectiveReliefMode, MaterialEntry, RequireMaterialEdit, SampleSurfaceImage, AutoGenerateTextures } from './materialtextures.js';
@@ -543,6 +544,7 @@ export class MaterialPanel
         const file = document.createElement ('input'); file.type = 'file'; file.accept = 'image/png,image/jpeg,image/webp'; file.setAttribute ('aria-label', 'Varnish mask'); fileLabel.appendChild (file); fields.appendChild (fileLabel);
         const label = document.createElement ('label'); const enabled = document.createElement ('input'); enabled.type = 'checkbox'; enabled.checked = settings.enabled; enabled.setAttribute ('aria-label', 'Enable spot varnish'); label.append (enabled, document.createTextNode ('Enable spot varnish')); details.appendChild (label);
         const apply = document.createElement ('button'); apply.type = 'button'; apply.className = 'section_button'; apply.textContent = 'Apply spot varnish'; details.appendChild (apply);
+        BindEnter (Object.values (inputs).filter (input => input.type === 'number'), () => apply.click ());
         const editor = this.website.sessionEditor;
         for (const input of [...Object.values (inputs), polarity, file, enabled, apply]) { input.disabled = editor.readOnly || editor.busy || !this.website.auth?.user || this.website.accountReady === false; }
         apply.addEventListener ('click', () => editor.Run (async () => {
@@ -593,6 +595,7 @@ export class MaterialPanel
         const note = document.createElement ('p'); note.className = 'section_hint'; note.textContent = 'Use high-contrast artwork. Transparent areas remain flat; rectangular images fit inside the tile without stretching. All panels sharing this material receive the effect. Applying activates Bump relief and retains your color artwork and normal map.'; details.appendChild (note);
         const clearLabel = document.createElement ('label'); const clear = document.createElement ('input'); clear.type = 'checkbox'; clear.setAttribute ('aria-label', 'Remove saved impression mask'); clearLabel.append (clear, document.createTextNode ('Remove saved impression mask (select Off)')); details.appendChild (clearLabel);
         const apply = document.createElement ('button'); apply.type = 'button'; apply.className = 'section_button'; apply.textContent = 'Apply surface relief'; details.appendChild (apply);
+        BindEnter (Object.values (inputs).filter (input => input.type === 'number'), () => apply.click ());
         const editor = this.website.sessionEditor;
         for (const input of [...Object.values (inputs), file, clear, apply]) { input.disabled = editor.readOnly || editor.busy || !this.website.auth?.user || this.website.accountReady === false; }
         apply.addEventListener ('click', () => editor.Run (async () => {
@@ -672,7 +675,7 @@ export class MaterialPanel
     {
         const slot = TextureSlots.find (slot => slot[0] === key); if (!slot) { throw new Error ('Unknown texture slot.'); }
         const entry = this.Entry (index); this.previewEntry = entry.material; this.textureDialog?.close ();
-        const dialog = WorkspaceDialog (slot[1] + ' texture'); this.textureDialog = dialog; dialog.classList.add ('surface_texture_dialog');
+        const dialog = WorkspaceDialog (slot[1] + ' texture'); this.textureDialog = dialog; dialog.classList.add ('surface_texture_dialog'); dialog.dataset.sceneHistory = '';
         dialog.dataset.slot = key;
         const texture = TextureForSlot (entry, key); const original = OriginalTexture (entry, key);
         const canvas = document.createElement ('canvas'); canvas.width = canvas.height = 512; canvas.className = 'surface_texture_large'; canvas.setAttribute ('aria-label', slot[1] + ' texture preview');
@@ -693,6 +696,7 @@ export class MaterialPanel
             for (const [field, title, step] of [['tileU', 'Tile U', .05], ['tileV', 'Tile V', .05], ['offsetU', 'Offset U', .05], ['offsetV', 'Offset V', .05], ['rotationDegrees', 'Texture rotation (°)', 1]]) {
                 const label = document.createElement ('label'); label.className = 'surface_uv_control'; const caption = document.createElement ('span'); caption.textContent = title; label.appendChild (caption);
                 const input = document.createElement ('input'); input.type = 'number'; input.step = step; input.value = settings[field]; input.setAttribute ('aria-label', title); input.disabled = editor.readOnly || editor.busy || !this.website.auth?.user; label.appendChild (input); mapping.appendChild (label);
+                BindEnter ([input], field => field.blur ());
                 input.addEventListener ('change', () => editor.Run (() => this.SetTextureMapping (index, key, { [field] : input.value.trim () ? Number (input.value) : NaN })));
             }
         }
@@ -818,6 +822,7 @@ export class MaterialPanel
         const entry = selectedEntry || this.entries[this.active];
         input.disabled ||= this.website.sessionEditor.readOnly || this.website.sessionEditor.busy || !this.website.auth?.user;
         let beforeState = null;
+        if (type === 'number') { BindEnter ([input], field => field.blur ()); }
         const captureBefore = () => { if (beforeState === null) { beforeState = this.CaptureMaterialState (entry); } };
         input.addEventListener ('pointerdown', captureBefore);
         input.addEventListener ('focus', captureBefore);

@@ -1,15 +1,32 @@
 # Auto3D development log and handoff
 
-## Universal 12 oz collar, white top, board artwork, fast collars with progress, import unit fix — Auto3D 0.97.0 / Packaging 1.19.0 / Primary Products 0.16.0 / Molded Pulp 0.3.0 (2026-11-19)
+## Universal 12 oz collar, white top, board artwork, fast collars with progress, import unit fix — Auto3D 1.1.0 / Packaging 1.19.0 / Primary Products 0.19.0 / Molded Pulp 0.4.0 / 3Dstudio 0.1.0 (2026-12-03)
 
 Candidate on `claude/dazzling-faraday-rhti3h`, not deployed.
-- Collars for 12 oz cans use one universal design (`12oz-202`: crease ring Ø 58.1 just outside the seam, 16 tabs with tips Ø 53.6, 1 mm slits), chosen automatically when the rims fit. The tabs fold up along the crease and hook under the seam lips, locking the cans.
+- Collars for 12 oz cans use one universal design (`12oz-202`: crease ring Ø 56.7 just outside the Ø 56.4 seam, 16 tabs with tips Ø 50, 1 mm slits), chosen automatically when the rims fit. The tabs fold up along the crease and hook under the seam lips, locking the cans.
 - Paperboard collars have a white top.
 - Flat boards take artwork in the CAD Print section, and it updates the 3D board in one Undo step.
 - Adding a collar is about 20× faster (45.7 s → 2.0 s on the sandbox software renderer). Board appearance uses an edge grid with identical output, and board presentation data is cached across renders. A progress popup shows each step with its measured time, a percentage and a bar.
 - Fix: a GLB added to a scene in another unit keeps its real size (it used to look invisible in millimetre product scenes).
 
-Based on main after 0.96.0 (#168); 0.95.0 is reserved by #167. See docs/release-0970.md.
+Based on main after 1.0.2. See docs/release-1100.md.
+
+## Smooth molded pulp, real-world cans, label dielines and product CAD — Auto3D 1.0.0 candidate
+
+3Dstudio 0.1.0 / Packaging 1.18.0 / Primary Products 0.19.0 / Molded Pulp 0.4.0, based on main `37ad94f` (0.99.0, merged #173). Draft [PR #174](https://github.com/yuttana858/Auto3D/pull/174) with #175 merged in; first prepared as 0.98.0 / 0.99.0, renumbered because #173 used those. Formed trays are displayed and exported from a smooth NURBS product surface (lofted walls, rounded skirt, fitted domed/recessed floors, tangent fillets) with live edge/corner radius settings (default 0.25 in) and knowledge-base radius checks; flat sheets have rounded corners and an exact STEP solid. Cans follow real construction (`CanProfile`). Label dielines (SVG/DXF), artwork bleed, and exact can STEP solids with label zones as named, coloured faces (`primary.export.step`). Round bottles are the next product family for exact CAD. See [release-1000.md](release-1000.md).
+
+## 3Dstudio primitive modeling — Auto3D 0.99.0 candidate
+
+New 3Dstudio 0.1.0 / Primary Products 0.17.0 / Packaging 1.18.0 / Molded Pulp 0.3.0. Stacked into draft [PR #173](https://github.com/yuttana858/Auto3D/pull/173), preserving its selection/grouping increment. Adds seven editable primitives, live dimensions/local transforms/PBR, union/subtract/intersect, retained editable history with rollback/resume, ordinary Undo/Redo, portable recipe persistence and nine shared agent commands. Geometry stays in an independently built module and lazy local WASM worker. Existing product/CAD/packaging models keep their editing systems. See [release-0990.md](release-0990.md). Final validation on runtime `d54e61b`: **1,290 app/module tests and 73 MCP tests passed**, plus app/MCP lint, license checks, production dependency audit (0 findings), both app builds and Pages. The full 3Dstudio browser flow, shared workspace commands and selection/grouping regression passed; the independent strict-CSP module preview also passed. See [validation](validation/3dstudio-0990.md). Full browser release gate remains pending; kept in draft and not deployed.
+
+## Rectangle selection and grouping tools — Auto3D 0.98.0 candidate
+
+Primary Products 0.17.0 / Packaging 1.18.0 / Molded Pulp 0.3.0 unchanged. Draft [PR #173](https://github.com/yuttana858/Auto3D/pull/173), based on main `42be7df` (merged #172). Adds rectangular selection (B, Shift/Ctrl add, Alt subtract), Group/Ungroup toolbar actions and shortcuts, and explicit Ungroup Array. Shared grouping transactions preserve objects, placement, materials, labels, animation and Undo; whole-group operations avoid partial membership. New shared selection and array-ungroup commands are exposed to agents. See [release-0980.md](release-0980.md). One development batch; not deployed. Validation on `edf33a2`: 1,205 app/module tests, 73 MCP tests, app/MCP lint, license checks, both builds and all three focused browser checks passed. Full browser release gate remains pending; see [validation](validation/selection-tools-0980.md).
+
+## Live manual scaling and separated product generation — Auto3D 0.97.0 candidate
+
+Packaging 1.18.0 / Primary Products 0.17.0 / Molded Pulp 0.3.0. Draft [PR #172](https://github.com/yuttana858/Auto3D/pull/172), based on main `5c74f93` (merged #168). Primary Products manual fields update the matching selected object; uniform scale now follows the same live interaction with a stable percentage baseline, coalesced edits and no Apply scale button. Pending inputs are tied to the selection, account and document. Newly generated products are placed beyond existing world bounds with unit-correct spacing, while updates and anchored assemblies keep their placement. See [release-0970.md](release-0970.md). One development batch; not deployed. Validation on `ea53dd4`: 1,179 app/module tests, 73 MCP tests, app/MCP lint, license checks, both builds and two focused browser checks passed. Full browser release gate remains pending; see [validation](validation/primary-live-placement-0970.md).
+
 ## Live primary products and CAD labels — Auto3D 0.96.0 candidate
 
 Packaging 1.18.0 / Primary Products 0.16.0 / Molded Pulp 0.3.0. Draft PR #168, based on deployed main 6632010; the separate animation PR #167 reserves 0.95.0. Selected products update from the right panel without generating another object. New bottles default to glass with hollow wall/base presets, independent cap geometry/material/color controls and front/back/wrap/cap-top labels in the shared CAD editor. Viewer fit uses projected selected bounds and live updates preserve navigation. See [release-0960.md](release-0960.md) for behavior, limits and agent commands. One draft batch; not deployed. Final validation: 1,158 app/module tests, 73 MCP tests and 13 focused browser checks passed, including a pixel comparison proving clear glass refracts the grid while opaque material blocks it. The full 100-check browser release gate remains pending; see [validation](validation/primary-live-0960.md).

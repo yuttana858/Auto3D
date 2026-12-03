@@ -62,14 +62,14 @@ describe ('Board print', () => {
 
 describe ('12 oz collar standard', () => {
     const cans = []; for (let row = 0; row < 2; row++) { for (let col = 0; col < 3; col++) { cans.push ([col * 66, row * 66]); } }
-    it ('uses the same tight hole for every pack: 16 tabs, crease Ø 58.1 just outside the seam, tips Ø 53.6', () => {
+    it ('uses the same tight hole for every pack: 16 tabs, crease Ø 56.7 just outside the seam, tips Ø 50', () => {
         const s = CollarStandard ('12oz-202');
-        assert.equal (s.tabs, 16); assert.equal (s.creaseDiameterMm, 58.1); assert.equal (s.tipDiameterMm, 53.6);
-        assert.ok (Math.abs (s.tabHeightMm - (29.05 * Math.cos (Math.PI / 16) - 26.8)) < 1e-12); assert.ok (Math.abs (s.tabWidthMm - (Math.PI * 53.6 / 16 - 1)) < 1e-12);
-        const six = CreateCanCollarPlan ({ cans, rimRadiusMm : 28.95, thickness : 0.61, standard : '12oz-202', tabs : 30, reliefMm : 9, tabFold : { version : 1, angleDeg : 25 } });
-        const four = CreateCanCollarPlan ({ cans : cans.slice (0, 2).concat (cans.slice (3, 5)), rimRadiusMm : 28.6, thickness : 0.61, standard : '12oz-202', tabFold : { version : 1, angleDeg : 25 } });
-        assert.equal (six.tabs, 16); assert.equal (six.holeRadiusMm, 26.8); assert.equal (six.reliefRadiusMm, 29.05); assert.equal (six.standard.id, '12oz-202');
-        assert.deepEqual (six.profile.tabFold, { version : 1, angleDeg : 25 });
+        assert.equal (s.tabs, 16); assert.equal (s.creaseDiameterMm, 56.7); assert.equal (s.tipDiameterMm, 50);
+        assert.ok (Math.abs (s.tabHeightMm - (28.35 * Math.cos (Math.PI / 16) - 25)) < 1e-12); assert.ok (Math.abs (s.tabWidthMm - (Math.PI * 50 / 16 - 1)) < 1e-12);
+        const six = CreateCanCollarPlan ({ cans, rimRadiusMm : 28.2, thickness : 0.61, standard : '12oz-202', tabs : 30, reliefMm : 9, tabFold : { version : 1, angleDeg : 70 } });
+        const four = CreateCanCollarPlan ({ cans : cans.slice (0, 2).concat (cans.slice (3, 5)), rimRadiusMm : 28.0, thickness : 0.61, standard : '12oz-202', tabFold : { version : 1, angleDeg : 70 } });
+        assert.equal (six.tabs, 16); assert.equal (six.holeRadiusMm, 25); assert.equal (six.reliefRadiusMm, 28.35); assert.equal (six.standard.id, '12oz-202');
+        assert.deepEqual (six.profile.tabFold, { version : 1, angleDeg : 70 });
         // Every hole is the standard CAD hole, translated; its crease ring joins the slit ends.
         const centred = path => { const c = path.points.reduce ((s, p) => [s[0] + p[0] / path.points.length, s[1] + p[1] / path.points.length], [0, 0]); return path.points.map (p => [p[0] - c[0], p[1] - c[1]].map (v => Number (v.toFixed (6)) + 0)); };
         const reference = StandardReliefHole ('12oz-202', [0, 0]).map (p => p.map (v => Number (v.toFixed (6)) + 0));
@@ -79,20 +79,20 @@ describe ('12 oz collar standard', () => {
             assert.equal (crease.type, 'score'); assert.equal (crease.process.kind, 'crease'); assert.equal (crease.points.length, 16);
             crease.points.forEach ((p, k) => assert.deepEqual (p, hole.points[k * 6 + 1]));
         }
-        assert.ok (six.webMm >= 7.9 - 1e-9);
+        assert.ok (six.webMm >= 9.3 - 1e-9);
         const crease = six.profile.engineering.dimensions.find (d => d.id === 'crease-diameter'); assert.ok (crease);
     });
     it ('refuses cans that are not 12 oz, too close, wider than the crease, or a flat collar that would cut the neck', () => {
         assert.throws (() => CreateCanCollarPlan ({ cans, rimRadiusMm : 26, thickness : 0.61, standard : '12oz-202' }), /do not fit/);
-        assert.throws (() => CreateCanCollarPlan ({ cans, rimRadiusMm : 29.2, thickness : 0.61, standard : '12oz-202' }), /do not fit/);
-        assert.throws (() => CreateCanCollarPlan ({ cans : [[0, 0], [59.4, 0]], rimRadiusMm : 28.9, thickness : 0.61, standard : '12oz-202' }), /at least 59.6 mm/);
-        assert.throws (() => CreateCanCollarPlan ({ cans, rimRadiusMm : 28.9, neckRadiusMm : 27.6, thickness : 0.61, standard : '12oz-202' }), /cut into this can neck/);
-        assert.doesNotThrow (() => CreateCanCollarPlan ({ cans, rimRadiusMm : 28.9, neckRadiusMm : 27.6, thickness : 0.61, standard : '12oz-202', tabFold : { version : 1, angleDeg : 30 } }));
+        assert.throws (() => CreateCanCollarPlan ({ cans, rimRadiusMm : 28.5, thickness : 0.61, standard : '12oz-202' }), /do not fit/);
+        assert.throws (() => CreateCanCollarPlan ({ cans : [[0, 0], [58.1, 0]], rimRadiusMm : 28.2, thickness : 0.61, standard : '12oz-202' }), /at least 58.2 mm/);
+        assert.throws (() => CreateCanCollarPlan ({ cans, rimRadiusMm : 28.2, neckRadiusMm : 26.2, thickness : 0.61, standard : '12oz-202' }), /cut into this can neck/);
+        assert.doesNotThrow (() => CreateCanCollarPlan ({ cans, rimRadiusMm : 28.2, neckRadiusMm : 26.2, thickness : 0.61, standard : '12oz-202', tabFold : { version : 1, angleDeg : 70 } }));
         assert.throws (() => CollarStandard ('16oz'), /Choose a collar standard/);
     });
     it ('carries the white top print into the collar profile', () => {
         const board = CollarBoards.find (b => b.id === 'cuk-24pt'); assert.equal (board.ground, 'white');
-        const plan = CreateCanCollarPlan ({ cans, rimRadiusMm : 28.95, thickness : board.caliperMm, standard : '12oz-202', print : { version : 1, ground : board.ground } });
+        const plan = CreateCanCollarPlan ({ cans, rimRadiusMm : 28.2, thickness : board.caliperMm, standard : '12oz-202', print : { version : 1, ground : board.ground } });
         assert.deepEqual (plan.profile.print, { version : 1, ground : 'white' });
     });
 });

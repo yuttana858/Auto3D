@@ -56,7 +56,14 @@ export function InstallAuthGate (website)
     const automated = typeof navigator !== 'undefined' && navigator.webdriver === true;
     auth.Subscribe (() => { const signedIn = Boolean (auth.user); if (signedIn && !wasSignedIn && onLanding && (!restoring || automated)) { continued = true; } if (signedIn !== wasSignedIn) { render (); } wasSignedIn = signedIn; });
     render (); if (website.authPanel.recovery) { retry.hidden = true; showSignIn (); } else { check (true); }
-    const verify = () => { if (auth.user && !document.hidden) { auth.VerifyCurrentSession ().catch (() => {}); } };
+    let verifying = false, lastVerification = 0;
+    const verify = async () => {
+        if (!auth.user || document.hidden || verifying || Date.now () - lastVerification < 1000) { return; }
+        lastVerification = Date.now ();
+        verifying = true;
+        try { await auth.VerifyCurrentSession (); } catch { /* The next scheduled verification can retry. */ }
+        finally { verifying = false; }
+    };
     window.setInterval (verify, 30000); window.addEventListener ('focus', verify); document.addEventListener ('visibilitychange', verify);
     const gate = { check, Continue, Started : () => started, ShowSignIn : showSignIn, ShowLanding : () => landing.show ('home'), Demo : (action, stage) => landing.demo (action, stage), Inspect : () => ({ ...landing.inspect (), onLanding, signedIn : Boolean (auth.user), awaitingContinue : onLanding && Boolean (auth.user) && website.accountReady === true && !continued }) };
     website.authGate = gate; return gate;

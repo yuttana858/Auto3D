@@ -32,7 +32,7 @@ try {
     assert.ok (inspect.rim.bottomMm > 118 && inspect.rim.bottomMm < 122, JSON.stringify (inspect.rim));
     // 12 oz cans get the universal design automatically: the same hole for every pack.
     assert.equal (inspect.collar.cans, 6); assert.equal (inspect.collar.standard.id, '12oz-202'); assert.equal (inspect.collar.tabs, 16);
-    assert.equal (inspect.collar.holeRadiusMm, 26.8); assert.equal (inspect.collar.reliefRadiusMm, 29.05); assert.ok (Math.abs (inspect.collar.standard.tabHeightMm - 1.692) < 0.001);
+    assert.equal (inspect.collar.holeRadiusMm, 25); assert.equal (inspect.collar.reliefRadiusMm, 28.35); assert.ok (Math.abs (inspect.collar.standard.tabHeightMm - (28.35 * Math.cos (Math.PI / 16) - 25)) < 1e-9);
     // Tabs fold up along the crease ring and hook under the rims: tips under the rim underside, inside its lip.
     const fold = inspect.collar.fold; assert.ok (fold && fold.angleDeg >= 25, JSON.stringify (fold)); assert.ok (fold.tipTopMm < inspect.rim.bottomMm && fold.lockMm >= 0.5);
     assert.equal (inspect.collar.topMm, fold.sheetTopMm); assert.ok (inspect.collar.reliefRadiusMm > inspect.rim.radiusMm, 'the crease ring is just outside the rim');
@@ -80,7 +80,7 @@ try {
     const materials = async () => (await call ('material.list')).map (m => m.name);
     assert.ok ((await materials ()).includes ('White top'));
     const demo = await call ('packaging.print.demo', {}); assert.equal (demo.applied.updated, true); assert.equal (demo.print.artwork.name, 'Demo · sparkling');
-    assert.ok (Math.abs (demo.print.artwork.widthMm - demo.dielineMm.maxX) < 1e-6, 'demo artwork covers the dieline');
+    { const a = demo.print.artwork, d = demo.dielineMm; assert.ok (a.xMm <= d.minX + 1e-6 && a.yMm <= d.minY + 1e-6 && a.xMm + a.widthMm >= d.maxX - 1e-6 && a.yMm + a.heightMm >= d.maxY - 1e-6, 'demo artwork covers the dieline: ' + JSON.stringify ({ a, d })); }
     assert.ok ((await materials ()).includes ('Print · Demo · sparkling'));
     assert.equal (await page.locator ('[data-print-artwork]').count (), 1, 'the CAD drawing shows the artwork under the dieline');
     await page.screenshot ({ path : 'work/can-collar/collar-cad.png' });

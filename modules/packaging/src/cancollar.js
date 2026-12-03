@@ -18,13 +18,14 @@ export const CollarBoards = Object.freeze ([
     { id : 'molded-fiber', name : 'Molded fiber · 1.2 mm', caliperMm : 1.2, ground : 'natural' }
 ]);
 // Universal collar designs: for a can size every collar uses the same hole (tab count, tab width and
-// height, tip and crease diameters), so one CAD hole design serves every pack layout of that can.
-// 12 oz: 211 body (Ø 66 mm) with a 202 end (seam Ø about 57.9 mm). The crease ring (the tab hinge, where the
-// relief slits end) is Ø 58.1 mm, just outside the seam, so the opening hugs the can. The 16 tabs (tips
-// Ø 52.8 mm, about 2.1 mm long and 9.4 mm wide) fold up along the crease into the recess under the seam and
-// hook under its lip, locking each can. V slits are 1 mm wide at the tip; touching cans keep a 7.9 mm web.
+// length, tip and crease diameters), so one CAD hole design serves every pack layout of that can.
+// 12 oz: 211 body (Ø 66 mm) with a 202 end (the library can's double seam is Ø 56.4 mm). The crease ring
+// (the tab hinge, where the relief slits end) is Ø 56.7 mm, just outside the seam, so the opening hugs the
+// can. The 16 tabs (tips Ø 50 mm, about 2.8 mm long and 8.8 mm wide) fold up along the crease against the
+// neck and hook under the seam lip, locking each can. V slits are 1 mm wide at the tip; touching cans keep a
+// 9.3 mm web.
 export const CollarStandards = Object.freeze ([
-    Object.freeze ({ id : '12oz-202', name : '12 oz can · 211 body, 202 end', canDiameterMm : 66, rimDiameterMm : [56.9, 58.05], tipDiameterMm : 53.6, reliefDiameterMm : 58.1, tabs : 16, notchWidthMm : 1, tipPoints : 3, pitchMm : 66 })
+    Object.freeze ({ id : '12oz-202', name : '12 oz can · 211 body, 202 end', canDiameterMm : 66, rimDiameterMm : [55.8, 56.62], tipDiameterMm : 50, reliefDiameterMm : 56.7, tabs : 16, notchWidthMm : 1, tipPoints : 3, pitchMm : 66 })
 ]);
 export function CollarStandard (id)
 {

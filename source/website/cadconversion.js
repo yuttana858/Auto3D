@@ -260,7 +260,10 @@ export class CadConversions
         editor.busy = true; editor.RefreshButtons?.();
         try {
             const job = await this.Get (id); assert (); if (job.state !== 'ready') { throw ClientError ('conflict'); }
+            editor.Status ('Downloading converted model…');
             const buffer = await this.Artifact (id, 'glb'); assert ();
+            editor.Status ('Reading converted model…');
+            await new Promise (resolve => setTimeout (resolve, 32)); assert ();
             const result = await ParseConvertedGlb (buffer); assert ();
             const current = await this.Get (id); assert (); if (current.state !== 'ready') { throw ClientError ('conflict'); }
             return await AddConvertedModel (editor, result, job, assert);

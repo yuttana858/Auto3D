@@ -21,12 +21,12 @@ describe ('Fold-up collar tabs', () => {
         assert.throws (() => ValidateTabFold ({ version : 1, angleDeg : 30, extra : 1 }), /Invalid tab fold/);
     });
     it ('folds every tab up about its crease line and leaves the sheet flat', () => {
-        const fold = 30, plan = CreateCanCollarPlan ({ cans, rimRadiusMm : 28.95, thickness : 0.61, standard : '12oz-202', tabFold : { version : 1, angleDeg : fold } });
+        const fold = 30, plan = CreateCanCollarPlan ({ cans, rimRadiusMm : 28.2, thickness : 0.61, standard : '12oz-202', tabFold : { version : 1, angleDeg : fold } });
         const rings = CreaseRings (plan.profile); assert.equal (rings.length, 6); assert.equal (rings[0].edges.length, 16);
         const flat = CreateBoard ({ ...plan.profile, tabFold : { version : 1, angleDeg : 0 } }), folded = CreateBoard (plan.profile);
         const heights = data => data.meshes[0].triangles.flatMap (t => t.vertices.map (v => data.meshes[0].vertices[v][1]));
         assert.ok (Math.max (...heights (flat)) <= 0.61 + 1e-6, Math.max (...heights (flat)));
-        // The farthest tab corner (about 2.1 mm from its crease) rises by its distance × sin(fold) above the top face.
+        // The farthest tab corner (about 3.2 mm from its crease) rises by its distance × sin(fold) above the top face.
         const top = Math.max (...heights (folded)), corner = plan.reliefRadiusMm * Math.cos (Math.PI / 16) - plan.holeRadiusMm * Math.cos (Math.PI / 16 - 0.5 / plan.holeRadiusMm);
         assert.ok (Math.abs (top - (0.61 + corner * Math.sin (fold * Math.PI / 180))) < 0.02, top);
         // Nothing outside the crease rings moves: the outer outline and its faces stay at 0 and 0.61.

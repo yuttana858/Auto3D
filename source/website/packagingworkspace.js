@@ -1,3 +1,4 @@
+import { BindEnter } from './fieldkeyboard.js';
 import { AssertAutoPackPlacement, AutoPackMotionGuard, AutoPackTopState, GuardAutoPackGeometryEdit, PackagingFoldRig, PackagingFoldPose, InspectPackagingFold, PackagingFoldFrame } from './autopackfold.js';
 import { AutoPackWorkspace } from './autopackworkspace.js';
 import { AutoPalletWorkspace } from './autopalletworkspace.js';
@@ -130,9 +131,9 @@ export class PackagingWorkspace
         const first = !this.scrubEdit || this.scrubEdit.object !== object; if (first) { this.scrubEdit = { object, before : object.userData._auto3dFoldPreview }; }
         this.presentation.manual.set (object.id, progress); await this.presentation.Prepare (object);
         if (editor.website.auth.user?.id !== owner || editor.website.accountReady === false || editor.readOnly || !editor.document.objects.includes (object)) { throw new Error ('The account or model changed while scrubbing.'); }
-        this.presentation.Apply (editor.timeline.time, false); editor.UpdateSelectionBox (); editor.website.viewer.RequestRender (); editor.website.packagingPanel?.fefcoPanel?.RefreshPlayback (); editor.website.packagingPanel?.workspace?.autoPanel?.RefreshPlayback ();
+        this.presentation.Apply (editor.timeline.time, false); editor.website.viewer.RequestRender (); editor.website.packagingPanel?.fefcoPanel?.RefreshPlayback (); editor.website.packagingPanel?.workspace?.autoPanel?.RefreshPlayback ();
         if (commit) {
-            const before = this.scrubEdit.before; const after = String (progress); const apply = value => { if (value === undefined) { delete object.userData._auto3dFoldPreview; } else { object.userData._auto3dFoldPreview = value; } this.presentation.manual.delete (object.id); this.presentation.Apply (editor.timeline.time, false); editor.UpdateSelectionBox (); editor.website.viewer.Render (); editor.website.packagingPanel?.fefcoPanel?.RefreshPlayback (); editor.website.packagingPanel?.workspace?.autoPanel?.RefreshPlayback (); };
+            const before = this.scrubEdit.before; const after = String (progress); const apply = value => { if (value === undefined) { delete object.userData._auto3dFoldPreview; } else { object.userData._auto3dFoldPreview = value; } this.presentation.manual.delete (object.id); this.presentation.Apply (editor.timeline.time, false); editor.website.viewer.Render (); editor.website.packagingPanel?.fefcoPanel?.RefreshPlayback (); editor.website.packagingPanel?.workspace?.autoPanel?.RefreshPlayback (); };
             object.userData._auto3dFoldPreview = after; this.presentation.manual.delete (object.id); this.scrubEdit = null;
             if (before !== after) { editor.history.Push ({ undo : () => apply (before), redo : () => apply (after) }); } editor.MarkDirty ();
         }
@@ -395,13 +396,15 @@ export class PackagingWorkspace
         if (editor.document !== target) { throw new Error ('The workspace changed before generating packaging.'); }
         if (target.objects.length >= 1000) { throw new Error ('Session has reached the 1000 object limit.'); }
         const unit = target.objects.length ? target.model.GetUnit () : Unit.Millimeter;
-        // Validate geometry and units before changing the scene or profile.
-        const profile = this.GenerationProfile (data, dimensional); const model = PackagingModel (module.CreateFefcoBox (data, profile), unit);
         const before = target.packaging; const previous = editor.selected;
+        const owner = editor.website.auth?.user?.id;
         editor.busy = true; editor.RefreshButtons?.(); editor.Status ('Generating FEFCO ' + data.code + '…');
         let object;
         try {
-            await new Promise (resolve => setTimeout (resolve, 20));
+            await new Promise (resolve => setTimeout (resolve, 32));
+            if (editor.document !== target || editor.website.auth?.user?.id !== owner || editor.website.accountReady === false || editor.readOnly) { throw new Error ('The workspace changed before generating packaging.'); }
+            const profile = this.GenerationProfile (data, dimensional);
+            const model = PackagingModel (module.CreateFefcoBox (data, profile), unit);
             object = target.AddImported (model, profile.name); object.source = 'FEFCO ' + data.code; object.packagingProfile = profile; object.userData._auto3dFefco = JSON.stringify (data); target.packaging = profile;
             const index = target.objects.indexOf (object); editor.selected = object;
             await editor.Render (true);
@@ -769,7 +772,7 @@ export class PackagingWorkspace
     Open ()
     {
         if (this.dialog?.isConnected) { return { opened : true }; } this.Editable (); this.draft = []; this.active = null; this.selectedPaths.clear (); this.cadTool = 'select'; this.displayFactor = this.Factor ();
-        const external = this.externalProfile; const dialog = WorkspaceDialog (external?.title || 'Packaging'); this.dialog = dialog; dialog.classList.add ('packaging_dialog');
+        const external = this.externalProfile; const dialog = WorkspaceDialog (external?.title || 'Packaging'); this.dialog = dialog; dialog.classList.add ('packaging_dialog'); dialog.dataset.sceneHistory = '';
         const body = Element ('div', dialog, undefined, 'packaging_body'); const controls = Element ('div', body, undefined, 'packaging_controls'); const layers = Element ('div', controls, undefined, 'packaging_actions'); const tools = Element ('div', controls); this.authoringContainer = tools;
         const field = (title, tag = 'input') => { const label = Element ('label', tools, title); const input = Element (tag, label); input.setAttribute ('aria-label', title); return input; };
         const action = (title, fn, parent = tools) => { const button = Element ('button', parent, title); button.type = 'button'; button.addEventListener ('click', () => this.Run (fn)); return button; };
@@ -793,11 +796,13 @@ export class PackagingWorkspace
         };
         const cutLength = lengthInput ('Perforation cut length'), tieLength = lengthInput ('Perforation gap length'); this.processFields = { type : processType, cut : cutLength, tie : tieLength };
         const updatePerforationFields = () => { perforationFields.hidden = !processType.value.includes ('perforation'); }; processType.addEventListener ('change', updatePerforationFields); updatePerforationFields ();
-        action ('Apply score function', () => this.SetCreaseProcess ({ kind : processType.value, ...(processType.value.includes ('perforation') ? { cutMm : cutLength.valueAsNumber, tieMm : tieLength.valueAsNumber } : {}) }), settings);
+        const applyScore = action ('Apply score function', () => this.SetCreaseProcess ({ kind : processType.value, ...(processType.value.includes ('perforation') ? { cutMm : cutLength.valueAsNumber, tieMm : tieLength.valueAsNumber } : {}) }), settings);
+        BindEnter ([cutLength, tieLength], () => applyScore.click ());
         Element ('p', settings, 'Perforation cut and gap lengths are manufacturing metadata. Confirm specifications with your converter.', 'section_hint');
         const hint = Element ('p', tools, 'Select arrow: click a line; Ctrl/Cmd-click adds or removes lines. Pen: click points, then finish or close the path.', 'section_hint');
         this.x = field ('Point X'); this.y = field ('Point Y'); for (const input of [this.x, this.y]) { input.type = 'number'; input.step = 'any'; input.value = '0'; }
-        action ('Add point', () => this.AddDraftPoint ([this.x.valueAsNumber, this.y.valueAsNumber]));
+        const addPoint = action ('Add point', () => this.AddDraftPoint ([this.x.valueAsNumber, this.y.valueAsNumber]));
+        BindEnter ([this.x, this.y], () => addPoint.click ());
         const shapes = Element ('details', tools, undefined, 'packaging_shape_tools'); Element ('summary', shapes, 'Shape tools: round corners, circle, relief hole');
         const shapeField = (title, value) => { const label = Element ('label', shapes, title); const input = Element ('input', label); input.type = 'number'; input.step = 'any'; input.min = '0'; input.value = value; input.setAttribute ('aria-label', title); return input; };
         Element ('p', shapes, 'Round corners rounds every corner of the selected closed outlines. Circle and relief hole are centred on Point X / Y above. Sizes are in display units.', 'section_hint');
@@ -825,6 +830,8 @@ export class PackagingWorkspace
         const finish = Element ('div', tools, undefined, 'packaging_actions'); action ('Finish open path', () => this.Finish (false), finish); action ('Close outline', () => this.Finish (true), finish);
         action ('Remove last point', () => this.RemoveDraftPoint ()); action ('Cancel current path', () => this.CancelDraft ());
         this.snap = field ('Grid snap'); this.snap.type = 'number'; this.snap.step = 'any'; this.snap.min = '0'; this.snap.value = String (this.gridSnapMM / this.Factor ());
+        this.snap.addEventListener ('change', () => this.Run (() => this.SetGridSnap (this.snap.valueAsNumber)));
+        BindEnter ([this.snap], field => field.blur ());
         this.paths = field ('Selected path', 'select'); this.paths.addEventListener ('change', () => { this.SelectPath (this.paths.value); });
         const assign = field ('Change selected lines to', 'select'); assign.add (new Option ('Choose line type…', '')); assign.add (new Option ('Cut', 'cut')); if (!external) { assign.add (new Option ('Score', 'score')); } assign.add (new Option ('Artwork', 'artwork')); assign.addEventListener ('change', () => { const type = assign.value; assign.value = ''; if (type) { this.Run (() => this.AssignSelected (type)); } }); action ('Delete path', () => this.DeletePath (this.active));
         const paintControls = Element ('div', tools, undefined, 'packaging_actions packaging_artwork_paint'); const ink = Element ('input', paintControls); ink.type = 'color'; ink.value = '#123740'; ink.setAttribute ('aria-label', 'Artwork fill color'); action ('Set artwork fill', () => this.SetArtworkStyle ({ fill : ink.value }), paintControls);
@@ -832,6 +839,7 @@ export class PackagingWorkspace
         this.grade = field ('Board caliper preset', 'select'); for (const grade of Object.keys (BoardCalipers)) { this.grade.add (new Option (grade, grade)); }
         this.grade.addEventListener ('change', () => this.Run (() => this.SetBoard (BoardCalipers[this.grade.value] ?? this.thickness.valueAsNumber * this.Factor (), this.grade.value, 'mm')));
         this.thickness = field ('Board thickness'); this.thickness.type = 'number'; this.thickness.min = '0.0001'; this.thickness.step = 'any'; this.thickness.addEventListener ('change', () => this.Run (() => this.SetBoard (this.thickness.valueAsNumber, 'Custom')));
+        BindEnter ([this.thickness], field => field.blur ());
         if (!external) { Element ('p', tools, 'Use measured caliper for your board grade. Score paths export as creases; they do not cut or fold the solid.', 'section_hint'); }
         if (!external) { action ('Extrude board into scene', async () => { if (this.draft.length) { throw new Error ('Finish or cancel the current path first.'); } const result = await this.Extrude (); dialog.close (); return result; }).classList.add ('workspace_primary');
         action ('Load selected board profile', () => { this.LoadSelected (); this.Fit (); }); }
@@ -852,7 +860,16 @@ export class PackagingWorkspace
             this.AddDraftPoint (point, 'mm'); this.x.value = String (point[0] / this.Factor ()); this.y.value = String (point[1] / this.Factor ()); this.Draw ();
         }));
         this.svg.addEventListener ('wheel', (event) => { event.preventDefault (); const anchor = coordinate (event, false); const scale = event.deltaY > 0 ? 1.15 : 1 / 1.15; if (this.view.width * scale < 0.1 || this.view.width * scale > 200000) { return; } this.view.x = anchor[0] + (this.view.x - anchor[0]) * scale; this.view.y = -anchor[1] + (this.view.y + anchor[1]) * scale; this.view.width *= scale; this.view.height *= scale; this.Draw (); }, { passive : false });
-        this.svg.addEventListener ('keydown', (event) => { if (event.key === 'Enter' && this.draft.length) { event.preventDefault (); this.Run (() => this.Finish (event.shiftKey)); } if (event.key === 'Escape' && this.draft.length) { event.preventDefault (); event.stopPropagation (); this.CancelDraft (); } });
+        this.svg.addEventListener ('keydown', event => {
+            if (event.isComposing || event.repeat || event.ctrlKey || event.metaKey || event.altKey) { return; }
+            if (event.key === 'Enter' && this.draft.length) { event.preventDefault (); this.Run (() => this.Finish (event.shiftKey)); }
+            if (event.key === 'Escape' && this.draft.length) { event.preventDefault (); event.stopPropagation (); this.CancelDraft (); }
+            if (event.key === 'Delete' || event.key === 'Backspace') {
+                event.preventDefault ();
+                if (this.draft.length) { this.Run (() => this.RemoveDraftPoint ()); }
+                else if (this.active) { this.Run (() => this.DeletePath (this.active)); }
+            }
+        });
         const preview = Element ('section', drawing, undefined, 'packaging_scene_preview'); this.previewWindow = preview; preview.setAttribute ('aria-label', '3D scene preview');
         const previewHeader = Element ('div', preview, undefined, 'packaging_preview_header'); const drag = Element ('button', previewHeader, '3D scene · drag to move'); drag.type = 'button'; drag.setAttribute ('aria-label', 'Move 3D preview; use arrow keys or drag');
         this.previewToggle = action ('Hide 3D preview', () => this.SetCADPreview (this.previewWindow.hidden), top); this.previewToggle.setAttribute ('aria-pressed', 'true');
