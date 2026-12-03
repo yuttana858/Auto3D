@@ -1425,7 +1425,7 @@ export class SessionEditor
             this.lastArray = { state : operation.cancelled ? 'cancelled' : 'failed', progress : 0, error : error.message };
             this.Status ('Could not create the array. ' + error.message);
             throw error;
-        } finally { this.arrayOperation = null; this.busy = false; this.RefreshButtons (); this.website.viewer.RequestRender (); }
+        } finally { this.arrayOperation = null; this.busy = false; this.RefreshButtons (); this.website.viewer?.RequestRender?.(); }
     }
 
     ArrayInspect () { const operation = this.arrayOperation; return operation ? { ...(operation.player?.Inspect () || { state : operation.stage, progress : 0 }), stage : operation.stage, placed : operation.placed, total : operation.total, duration : operation.duration, cameraAutoFit : operation.cameraAutoFit, framing : operation.framing || null } : this.lastArray || { state : 'idle', progress : 0 }; }
@@ -1661,11 +1661,13 @@ export class SessionEditor
         const modified = event.ctrlKey || event.metaKey; const key = event.key.toLowerCase ();
         const target = event.target;
         const historyKey = modified && !event.altKey && (key === 'z' || key === 'y');
-        if (this.busy || event.defaultPrevented || event.isComposing || target.isContentEditable || target.closest?.('input, textarea, select, [role="textbox"]')) { return; }
+        // Text entry keeps its own shortcuts: the target itself (matches) or an ancestor (closest) is a text control.
+        const textEntry = target.closest?.('input, textarea, select, [role="textbox"]') || ['input', 'textarea', 'select', '[role="textbox"]'].some (selector => target.matches?.(selector));
+        if (this.busy || event.defaultPrevented || event.isComposing || target.isContentEditable || textEntry) { return; }
         const moduleOverlay = this.website.modulePanels?.overlay;
         if (moduleOverlay?.open) {
             if (!historyKey || !moduleOverlay.contains (target) || target.closest?.('dialog') !== moduleOverlay) { return; }
-        } else if (document.querySelector ('dialog[open]') && !(historyKey && target.closest?.('dialog[data-scene-history][open]'))) { return; }
+        } else if (globalThis.document?.querySelector?.('dialog[open]') && !(historyKey && target.closest?.('dialog[data-scene-history][open]'))) { return; }
         const deletion = key === 'delete' || key === 'backspace';
         if ((deletion && (!this.selected || target.closest?.('dialog, [role="dialog"]'))) || (event.repeat && (historyKey || deletion))) { return; }
         if (!modified && !event.altKey && ['x', 'y', 'z'].includes (key) && this.mode === 'rotate') { this.SetRotationAxisOverride (key.toUpperCase ()); return; }
