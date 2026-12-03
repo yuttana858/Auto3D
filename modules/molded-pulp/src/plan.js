@@ -1,4 +1,4 @@
-import { PulpTypes, DefaultRadiusMm, PulpRadiusRules } from './state.js';
+import { PulpTypes, DefaultRadiusMm, PulpRadiusRules, SheetExtraMm } from './state.js';
 import { SenseBounds, SheetRect, BottomHeightfield } from './surface.js';
 import { FormTop, SheetSurfaces, PocketMetrics, ShellVolume, FootprintIslands } from './tray.js';
 import { DetailGrid, OffsetDown, RoundEdges, SlopeLimit } from './field.js';
@@ -31,7 +31,7 @@ export function PulpChecks (draft, bounds, rect, metrics = null)
     if (depth > narrow) { add ('MP-H2', 'warning', `Form depth ${r1 (depth)} mm exceeds the narrowest product footprint (${r1 (narrow)} mm); height-to-width above about 1:1 is hard to form.`); }
     if (depth > bounds.size[1]) { add ('MP-H3', 'note', `Form depth is taller than the products (${r1 (bounds.size[1])} mm); the tray rim will stand above them.`); }
     const run = draft.draftDeg > 0 ? depth * Math.tan (draft.draftDeg * Math.PI / 180) : 0, needed = run + draft.thicknessMm + draft.clearanceMm;
-    const margin = Math.min (draft.extraLengthMm, draft.extraWidthMm) / 2;
+    const sheetExtra = SheetExtraMm (draft), margin = Math.min (sheetExtra.lengthMm, sheetExtra.widthMm) / 2;
     if (margin < needed) { add ('MP-M1', 'warning', `Add material: ${r1 (margin)} mm per side is less than the ${r1 (needed)} mm the drafted outer wall needs to reach full depth. Increase additional length/width to at least ${r1 (needed * 2)} mm.`); }
     if (draft.clearanceMm === 0) { add ('MP-C1', 'note', 'Zero clearance: products may bind in their pockets after drying shrinkage.'); }
     // Radii (KB G-04, G-05; tool side from the NURBS output).
@@ -80,7 +80,7 @@ export function FormShell (triangles, draft, options = {})
     const edgeMin = draft.pulpType === 'type1' ? Math.max (PulpRadiusRules.edgeMinMm, draft.thicknessMm) : PulpRadiusRules.edgeMinMm, edge = draft.edgeRadiusMm ?? 0;
     // Land next to the sheet edge (strips between the outer pockets and the skirt) keeps its height at any radius, so the
     // requested overall size holds; between pockets the minimum applies and too-thin ridges are lowered (MP-RD5 warns).
-    const outerMm = Math.max (draft.extraLengthMm, draft.extraWidthMm) / 2 + draft.clearanceMm + edge;
+    const sheetExtra = SheetExtraMm (draft), outerMm = Math.max (sheetExtra.lengthMm, sheetExtra.widthMm) / 2 + draft.clearanceMm + edge;
     const rounding = edge > 0 ? RoundEdges (top, grid, edge, { ceiling : cleared, depthMm : achieved, minMm : Math.min (edge, edgeMin), outerMm }) : null;
     // Balls rest only at grid nodes, so a few rounded steps can come out steeper than the draft: limit the slope again
     // (this only lowers, opening walls away from the product) so the part still releases from a straight-pull tool.
@@ -109,7 +109,7 @@ export function FormShell (triangles, draft, options = {})
     const metrics = { lengthMm : r1 (rect.lengthMm), widthMm : r1 (rect.widthMm), thicknessMm : draft.thicknessMm, formDepthMm : r1 (depth), achievedDepthMm : r1 (achieved), overallHeightMm : r1 (achieved + draft.thicknessMm), footprintLengthMm : r1 (bounds.size[0]), footprintWidthMm : r1 (bounds.size[2]), productHeightMm : r1 (bounds.size[1]), pocketCount : reviewPockets.pocketCount, productIslands : islands.count, narrowestProductMm : islands.narrowestMm === null ? null : r1 (islands.narrowestMm), minRibMm : pockets.minRibMm === null ? null : r1 (pockets.minRibMm), edgeRadiusUsedMm : rounding ? { min : r1 (rounding.minUsedMm), max : r1 (rounding.maxUsedMm) } : null, detail, cellMm : Math.round (grid.cell * 1000) / 1000, gridNodes : grid.nx * grid.nz, triangles : component.triangleCount, fullGridTriangles : component.gridTriangles, volumeCm3 : r1 (volume / 1000), estimatedMassG : r1 (volume / 1000 * PulpTypes[draft.pulpType].densityGcm3), ribCount : features.ribs.length, lugCount : features.lugs.length, nestingPitchMm : features.nesting?.pitchMm ?? null, nestingRatio : features.nesting?.ratio ?? null };
     const checks = [...PulpChecks (draft, bounds, rect, metrics), ...features.warnings.map (w => ({ id : w.id, severity : w.severity || 'warning', message : w.message, basis : 'MP knowledge base · mp-des-structural-features' }))];
     if (rounding?.sharpOuter) {
-        checks.push ({ id : 'MP-RD6', severity : 'warning', message : `The plateau strip between the outer pockets and the skirt is too narrow for rounded rims, so those edges stay sharp to keep the requested ${r1 (rect.lengthMm)} × ${r1 (rect.widthMm)} mm size. Add material (additional length/width) for rounded rims.`, basis : 'MP knowledge base · mp-des-dfm-checklist-and-rule-tables (G-04)' });
+        checks.push ({ id : 'MP-RD6', severity : 'warning', message : `The plateau strip between the outer pockets and the skirt is too narrow for rounded rims, so those edges stay sharp to keep the requested ${r1 (rect.lengthMm)} × ${r1 (rect.widthMm)} mm size. Turn on Auto-adjust length × width (or add material) for rounded rims.`, basis : 'MP knowledge base · mp-des-dfm-checklist-and-rule-tables (G-04)' });
     }
     if (rounding && rounding.minUsedMm > 0 && rounding.minUsedMm < edge - 0.05) {
         checks.push ({ id : 'MP-RD5', severity : 'warning', message : `Narrow land holds only ${r1 (rounding.minUsedMm)} mm edges, not ${r1 (edge)} mm: posts, ridges or strips narrower than two radii are rounded smaller${rounding.minUsedMm <= edgeMin + 0.05 ? ', and where even the ' + r1 (edgeMin) + ' mm minimum does not fit they are lowered (pockets may open into one another)' : ''}. Widen the spacing or add material for full radii.`, basis : 'MP knowledge base · mp-des-dfm-checklist-and-rule-tables (G-04, G-10)' });

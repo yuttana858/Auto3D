@@ -4,6 +4,7 @@
 // A straight-pull pulp tool only "sees" the product from below, so the forming surface is the lowest product surface
 // at every point of the footprint. That heightfield is single-valued by construction: undercuts cannot be represented,
 // which is exactly the constraint of conventional wet molding (negative draft is not moldable).
+import { SheetExtraMm } from './state.js';
 export const MaxSenseTriangles = 2000000;
 
 export function SenseBounds (triangles)
@@ -26,8 +27,9 @@ export function SenseBounds (triangles)
 // split evenly on both sides. The top face of the sheet lies on the lowest product point (baseY).
 export function SheetRect (bounds, draft)
 {
-    const x0 = bounds.min[0] - draft.extraLengthMm / 2, x1 = bounds.max[0] + draft.extraLengthMm / 2;
-    const z0 = bounds.min[2] - draft.extraWidthMm / 2, z1 = bounds.max[2] + draft.extraWidthMm / 2;
+    const extra = SheetExtraMm (draft);
+    const x0 = bounds.min[0] - extra.lengthMm / 2, x1 = bounds.max[0] + extra.lengthMm / 2;
+    const z0 = bounds.min[2] - extra.widthMm / 2, z1 = bounds.max[2] + extra.widthMm / 2;
     return { x0, x1, z0, z1, baseY : bounds.min[1], lengthMm : x1 - x0, widthMm : z1 - z0, footprintLengthMm : bounds.size[0], footprintWidthMm : bounds.size[2] };
 }
 

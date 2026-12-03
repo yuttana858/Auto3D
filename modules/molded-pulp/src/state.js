@@ -22,7 +22,7 @@ export const PulpDetail = Object.freeze ({
 // Clamshell modes: none (single tray), top-bottom (base formed from below, lid from above) or side-to-side halves split
 // across the X or Z axis. Each shell is formed toward a parting plane at partingFraction of the product extent.
 export const PulpClamshellModes = Object.freeze ({ none : 'Single tray', 'top-bottom' : 'Clamshell · top and bottom', 'side-x' : 'Clamshell · side to side (X)', 'side-z' : 'Clamshell · side to side (Z)' });
-const fields = ['pulpType', 'thicknessMm', 'extraLengthMm', 'extraWidthMm', 'formDepthMm', 'clearanceMm', 'draftDeg', 'resolutionMm', 'color', 'detail', 'ribs', 'lugs', 'ribDepthMm', 'ribWidthMm', 'lugStandoffMm', 'clamshell', 'partingFraction', 'hinge', 'skirtWall', 'edgeRadiusMm', 'cornerRadiusMm'];
+const fields = ['pulpType', 'thicknessMm', 'extraLengthMm', 'extraWidthMm', 'formDepthMm', 'clearanceMm', 'draftDeg', 'resolutionMm', 'color', 'detail', 'ribs', 'lugs', 'ribDepthMm', 'ribWidthMm', 'lugStandoffMm', 'clamshell', 'partingFraction', 'hinge', 'skirtWall', 'edgeRadiusMm', 'cornerRadiusMm', 'autoExtra'];
 
 // Edge and corner radii. Molded fibre always forms with some rounding (tooling and the fibre mat); the knowledge base
 // (mp-des-dfm-rules-by-process-type, mp-des-dfm-checklist-and-rule-tables G-04/G-05) puts every edge at 3 mm or more and
@@ -36,7 +36,7 @@ export function DefaultPulpDraft (pulpType = 'type2')
 {
     if (!Object.hasOwn (PulpTypes, pulpType)) { throw new Error ('Choose Type 1, Type 2, Type 3 wet-pressed or Type 3 dry-pressed pulp.'); }
     const preset = PulpTypes[pulpType];
-    return { pulpType, thicknessMm : preset.thicknessMm, extraLengthMm : 20, extraWidthMm : 20, formDepthMm : 30, clearanceMm : 1, draftDeg : preset.draftDeg, resolutionMm : null, color : preset.color, detail : 'standard', ribs : 'auto', lugs : 'auto', ribDepthMm : null, ribWidthMm : null, lugStandoffMm : 1.5, clamshell : 'none', partingFraction : 0.5, hinge : true, skirtWall : false, edgeRadiusMm : DefaultRadiusMm, cornerRadiusMm : DefaultRadiusMm };
+    return { pulpType, thicknessMm : preset.thicknessMm, extraLengthMm : 20, extraWidthMm : 20, formDepthMm : 30, clearanceMm : 1, draftDeg : preset.draftDeg, resolutionMm : null, color : preset.color, detail : 'standard', ribs : 'auto', lugs : 'auto', ribDepthMm : null, ribWidthMm : null, lugStandoffMm : 1.5, clamshell : 'none', partingFraction : 0.5, hinge : true, skirtWall : false, edgeRadiusMm : DefaultRadiusMm, cornerRadiusMm : DefaultRadiusMm, autoExtra : false };
 }
 
 function Range (value, [min, max], message)
@@ -73,6 +73,7 @@ export function UpdatePulpDraft (current, changes)
     if (typeof next.hinge !== 'boolean') { throw new Error ('Hinge must be true or false.'); }
     // Experimental: include the outer skirt wall in the smooth (lofted) wall check.
     if (typeof next.skirtWall !== 'boolean') { throw new Error ('Outer skirt wall must be true or false.'); }
+    if (typeof next.autoExtra !== 'boolean') { throw new Error ('Auto-adjust additional length and width must be true or false.'); }
     next.edgeRadiusMm = Range (next.edgeRadiusMm, PulpLimits.radiusMm, 'Edge radius must be 0.5–50 mm.');
     next.cornerRadiusMm = Range (next.cornerRadiusMm, PulpLimits.radiusMm, 'Corner radius must be 0.5–50 mm.');
     return next;
@@ -84,3 +85,21 @@ export function PulpTypeList ()
 }
 
 export function PulpName (draft) { return 'Molded pulp tray · ' + PulpTypes[draft.pulpType].short + ' · ' + draft.thicknessMm + ' mm'; }
+
+// Extra material that rounds the outer rims in full: per axis, both sides of the clearance, the pocket wall's and the
+// skirt's drafted runs up to the plateau, and a land wide enough for a pocket rim and the skirt crest at the edge radius
+// (two radii) and never under the knowledge-base feature spacing (8 mm, G-10). Whole millimetres.
+export function RimExtraMm (draft)
+{
+    const run = draft.draftDeg > 0 ? draft.formDepthMm * Math.tan (draft.draftDeg * Math.PI / 180) : 0, land = Math.max (2 * (draft.edgeRadiusMm ?? 0), 8);
+    return Math.ceil (2 * (draft.clearanceMm + 2 * run + land));
+}
+
+// The sheet's additional length and width as formed. Off (the default) keeps the requested values, so the overall size
+// holds and narrow outer land keeps sharper rims (MP-RD6 warns); on raises each to at least RimExtraMm.
+export function SheetExtraMm (draft)
+{
+    if (!draft.autoExtra) { return { lengthMm : draft.extraLengthMm, widthMm : draft.extraWidthMm, raised : false }; }
+    const need = Math.min (PulpLimits.extraMm[1], RimExtraMm (draft));
+    return { lengthMm : Math.max (draft.extraLengthMm, need), widthMm : Math.max (draft.extraWidthMm, need), raised : need > Math.min (draft.extraLengthMm, draft.extraWidthMm), needMm : need };
+}

@@ -1,4 +1,4 @@
-import { MoldedPulpVersion, PulpTypes, PulpLimits, PulpDetail, PulpClamshellModes } from './state.js';
+import { MoldedPulpVersion, PulpTypes, PulpLimits, PulpDetail, PulpClamshellModes, SheetExtraMm } from './state.js';
 // Neutral Molded Pulp panel. It owns its controls and layout and reaches the host only through callbacks:
 // inspect, configure (changes, { live }), sense, generateSheet, setFormDepth, formTray, reset, units, blocked.
 // Number fields report every keystroke as a live change (the host debounces and updates the current sheet or tray in the
@@ -34,6 +34,11 @@ export class MoldedPulpPanel
         this.Field (row, 'thicknessMm', 'Pulp thickness', PulpLimits.thicknessMm, 0.1);
         this.Field (row, 'extraLengthMm', 'Additional length', PulpLimits.extraMm, 1);
         this.Field (row, 'extraWidthMm', 'Additional width', PulpLimits.extraMm, 1);
+        // Off keeps the requested overall size (narrow outer land then keeps sharper rims; MP-RD6 warns); on adds the
+        // material the outer rims need for the full edge radius.
+        const auto = Element ('label', 'mp_check_field', undefined, sheet); this.autoExtra = Element ('input', null, undefined, auto); this.autoExtra.type = 'checkbox';
+        Element ('span', null, 'Auto-adjust length × width for full outer rims', auto); this.autoExtra.setAttribute ('aria-label', 'Auto-adjust additional length and width for full outer rims');
+        this.autoExtra.addEventListener ('change', () => this.Change ({ autoExtra : this.autoExtra.checked }, true));
         // Edge and corner rounding (molded fibre always forms with some); live like the other sheet fields.
         const radiusRow = Element ('div', 'mp_row', undefined, sheet);
         this.Field (radiusRow, 'edgeRadiusMm', 'Edge radius', PulpLimits.radiusMm, 0.1);
@@ -147,7 +152,7 @@ export class MoldedPulpPanel
     }
     Drawing (state)
     {
-        const d = state.draft, footprint = state.sensed?.footprint, height = footprint?.heightMm || Math.max (60, d.formDepthMm * 2), length = footprint ? footprint.lengthMm + d.extraLengthMm : 200;
+        const d = state.draft, footprint = state.sensed?.footprint, height = footprint?.heightMm || Math.max (60, d.formDepthMm * 2), length = footprint ? footprint.lengthMm + SheetExtraMm (d).lengthMm : 200;
         const scale = Math.min (180 / length, 90 / (height + d.thicknessMm + 4)), w = length * scale, x = 110 - w / 2, base = 112, depth = Math.min (height, d.formDepthMm) * scale, t = Math.max (1.2, d.thicknessMm * scale);
         const product = footprint ? `<rect x="${110 - footprint.lengthMm * scale / 2}" y="${base - height * scale}" width="${footprint.lengthMm * scale}" height="${height * scale}" rx="2" fill="currentColor" fill-opacity=".08" stroke="currentColor" stroke-opacity=".45" stroke-dasharray="3 2"/>` : '';
         const run = d.draftDeg > 0 ? depth * Math.tan (d.draftDeg * Math.PI / 180) : 0, px = footprint ? footprint.lengthMm * scale / 2 + d.clearanceMm * scale : w / 3;
@@ -165,14 +170,15 @@ export class MoldedPulpPanel
             field.suffix.textContent = field.unit || u; field.input.disabled = blocked;
         }
         for (const [key, select] of Object.entries (this.selects)) { select.value = d[key]; select.disabled = blocked; }
-        this.hinge.checked = d.hinge; this.hinge.disabled = blocked || d.clamshell === 'none'; this.skirtWall.checked = d.skirtWall === true; this.skirtWall.disabled = blocked;
+        this.hinge.checked = d.hinge; this.hinge.disabled = blocked || d.clamshell === 'none'; this.skirtWall.checked = d.skirtWall === true; this.skirtWall.disabled = blocked; this.autoExtra.checked = d.autoExtra === true; this.autoExtra.disabled = blocked;
         this.fields.partingFraction.input.disabled = blocked || d.clamshell === 'none';
         for (const key of ['ribDepthMm', 'ribWidthMm']) { this.fields[key].input.disabled = blocked || d.ribs === 'off'; }
         this.fields.lugStandoffMm.input.disabled = blocked || d.lugs === 'off';
         this.thicknessHint.textContent = `${type.name}: ${r1 (type.rangeMm[0] / f)}–${r1 (type.rangeMm[1] / f)} ${u} reported; tolerance about ±${r1 (type.toleranceMm / f)} ${u}. ${type.surface}.`;
         const fp = state.sensed?.footprint;
         this.productText.textContent = state.sensed ? `${state.sensed.count} product${state.sensed.count === 1 ? '' : 's'} sensed${state.sensed.primaryName ? ' · primary: ' + state.sensed.primaryName : ''} · ${r1 (fp.lengthMm / f)} × ${r1 (fp.widthMm / f)} × ${r1 (fp.heightMm / f)} ${u} (L × W × H)` : 'No products sensed yet.';
-        this.sheetText.textContent = fp ? `Sheet: ${r1 ((fp.lengthMm + d.extraLengthMm) / f)} × ${r1 ((fp.widthMm + d.extraWidthMm) / f)} × ${r1 (d.thicknessMm / f)} ${u} (exact footprint + ${r1 (d.extraLengthMm / f)} × ${r1 (d.extraWidthMm / f)} ${u}). Changes show live in the viewer.` : 'Sense products to size the sheet.';
+        const extra = SheetExtraMm (d);
+        this.sheetText.textContent = fp ? `Sheet: ${r1 ((fp.lengthMm + extra.lengthMm) / f)} × ${r1 ((fp.widthMm + extra.widthMm) / f)} × ${r1 (d.thicknessMm / f)} ${u} (exact footprint + ${r1 (extra.lengthMm / f)} × ${r1 (extra.widthMm / f)} ${u}${extra.raised ? `, raised to ${r1 (extra.needMm / f)} ${u} for full outer rims` : ''}). Changes show live in the viewer.` : 'Sense products to size the sheet.';
         const m = state.result?.metrics, refining = state.refining;
         this.progress.hidden = !refining; if (refining) { this.progress.value = refining.progress || 0; }
         const detail = m?.detail ? ` · ${PulpDetail[m.detail]?.name || m.detail} detail, ${(m.triangles || 0).toLocaleString ('en-US')} triangles` : '';

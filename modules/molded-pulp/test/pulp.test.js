@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { MoldedPulpVersion, DefaultPulpDraft, UpdatePulpDraft, PulpTypes, PulpTypeList } from '../src/state.js';
+import { MoldedPulpVersion, DefaultPulpDraft, UpdatePulpDraft, PulpTypes, PulpTypeList, RimExtraMm, SheetExtraMm } from '../src/state.js';
 import { SenseBounds, SheetRect, BottomHeightfield } from '../src/surface.js';
 import { DetailGrid } from '../src/field.js';
 import { PlanSheet, PlanTray, FormShell } from '../src/plan.js';
@@ -293,5 +293,20 @@ describe ('Molded Pulp rounded sheet corners', () => {
         assert.match (text, /MANIFOLD_SOLID_BREP\('Sheet',#\d+\)/); assert.match (text, /CLOSED_SHELL/); assert.equal ((text.match (/ADVANCED_FACE\(/g) || []).length, 10);
         // A very small sheet clamps the radius below half its shorter side.
         assert.ok (PlanSheet (triangles, { ...draft, cornerRadiusMm : 50, extraLengthMm : 0, extraWidthMm : 0 }).metrics.cornerRadiusMm < 30);
+    });
+});
+
+describe ('Molded Pulp auto-adjusted additional length and width', function () {
+    it ('keeps the requested size by default and raises it for full outer rims when asked', function () {
+        const base = UpdatePulpDraft (DefaultPulpDraft ('type2'), { formDepthMm : 35, edgeRadiusMm : 12.7, extraLengthMm : 20, extraWidthMm : 100 });
+        assert.equal (base.autoExtra, false);
+        assert.deepEqual (SheetExtraMm (base), { lengthMm : 20, widthMm : 100, raised : false });
+        // 2 × (1 mm clearance + 2 × 35 · tan 4° + 2 × 12.7 mm) = 62.6 → 63 mm.
+        assert.equal (RimExtraMm (base), 63);
+        const auto = UpdatePulpDraft (base, { autoExtra : true }), extra = SheetExtraMm (auto);
+        assert.equal (extra.lengthMm, 63); assert.equal (extra.widthMm, 100, 'a larger requested value is kept'); assert.equal (extra.raised, true);
+        const bounds = { min : [0, 0, 0], max : [100, 50, 60], size : [100, 50, 60] };
+        assert.equal (SheetRect (bounds, auto).lengthMm, 163); assert.equal (SheetRect (bounds, base).lengthMm, 120);
+        assert.throws (() => UpdatePulpDraft (base, { autoExtra : 'yes' }), /true or false/);
     });
 });

@@ -79,6 +79,14 @@ try {
     await call ('history.redo'); await call ('history.redo'); assert.ok (await sizeX (), 'redo restores the live-edited sheet');
     assert.ok (undoBefore);
 
+    // Auto-adjust additional length × width: off by default (the requested size holds); on raises the sheet for full outer rims.
+    const autoBox = panel.getByRole ('checkbox', { name : 'Auto-adjust additional length and width for full outer rims', exact : true });
+    assert.equal (await autoBox.isChecked (), false);
+    const kept = (await call ('pulp.inspect')).draft; await call ('pulp.configure', { extraLengthMm : 10, extraWidthMm : 10 });
+    await autoBox.check (); assert.equal ((await call ('pulp.inspect')).draft.autoExtra, true);
+    assert.match (await panel.getByText (/^Sheet: /).textContent (), /raised to \d+(\.\d)? mm for full outer rims/);
+    await autoBox.uncheck (); assert.equal ((await call ('pulp.inspect')).draft.autoExtra, false);
+    await call ('pulp.configure', { extraLengthMm : kept.extraLengthMm, extraWidthMm : kept.extraWidthMm });
     // Rule-base ribs and denest lugs on a Fine tray, refined in the background while the page keeps rendering frames.
     await call ('pulp.configure', { thicknessMm : 2.5, formDepthMm : 35, detail : 'fine', ribs : 'auto', lugs : 'auto' });
     await page.evaluate (() => { window.__longest = 0; new PerformanceObserver (list => { for (const e of list.getEntries ()) { window.__longest = Math.max (window.__longest, e.duration); } }).observe ({ type : 'longtask', buffered : false }); });
