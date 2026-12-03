@@ -66,9 +66,10 @@ export function PocketMetrics (top, grid, depth)
     }
     const dist = new Float32Array (n).fill (Infinity), owner = new Int32Array (n).fill (-1); let queue = [];
     for (let k = 0; k < n; k++) { if (label[k] >= 0) { dist[k] = 0; owner[k] = label[k]; queue.push (k); } }
-    let minRib = Infinity;
+    let minRib = Infinity; const queued = new Int32Array (n).fill (-1); let round = 0;
     while (queue.length) {
-        const next = [];
+        // A node joins the next wave once even when several neighbours shorten its distance in this one.
+        const next = []; round++;
         for (const k of queue) {
             const i = k % nx, j = (k - i) / nx;
             for (let s = 0; s < 4; s++) {
@@ -76,7 +77,7 @@ export function PocketMetrics (top, grid, depth)
                 if (a < 0 || b < 0 || a >= nx || b >= nz) { continue; }
                 const q = b * nx + a; if (label[q] === -3) { continue; }
                 if (owner[q] >= 0 && owner[q] !== owner[k]) { minRib = Math.min (minRib, dist[k] + dist[q] + h); continue; }
-                if (dist[k] + h < dist[q]) { dist[q] = dist[k] + h; owner[q] = owner[k]; next.push (q); }
+                if (dist[k] + h < dist[q]) { dist[q] = dist[k] + h; owner[q] = owner[k]; if (queued[q] !== round) { queued[q] = round; next.push (q); } }
             }
         }
         queue = next;

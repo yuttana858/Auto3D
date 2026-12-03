@@ -182,9 +182,51 @@ function MaskDistance (mask, grid)
 // only where the rounding changed it, so straight walls keep their full-resolution position.
 // ceiling (optional): heights the surface may not exceed (the product itself), so floor fillets never push into it.
 // Returns { top, minUsedMm, maxUsedMm, sharpOuter }; the sheet perimeter stays at 0 and the skirt foot stays unrounded.
+// Max filter (square window of ±r nodes, separable) and a three-pass box blur, both clamped at the border.
+function MaxFilter (values, nx, nz, r)
+{
+    const a = new Float32Array (values.length), b = new Float32Array (values.length);
+    for (let j = 0; j < nz; j++) { for (let i = 0; i < nx; i++) { let m = -Infinity; for (let d = -r; d <= r; d++) { const x = Math.min (nx - 1, Math.max (0, i + d)); if (values[j * nx + x] > m) { m = values[j * nx + x]; } } a[j * nx + i] = m; } }
+    for (let i = 0; i < nx; i++) { for (let j = 0; j < nz; j++) { let m = -Infinity; for (let d = -r; d <= r; d++) { const y = Math.min (nz - 1, Math.max (0, j + d)); if (a[y * nx + i] > m) { m = a[y * nx + i]; } } b[j * nx + i] = m; } }
+    return b;
+}
+const Bspline = t => { const u = 1 - t; return [u * u * u / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, t * t * t / 6]; };
+function Blur3 (values, nx, nz, r)
+{
+    let a = Float32Array.from (values), b = new Float32Array (values.length);
+    const pass = (src, dst, count, lines, step, stride) => {
+        for (let l = 0; l < lines; l++) {
+            const base = l * stride, at = i => src[base + Math.min (count - 1, Math.max (0, i)) * step];
+            let sum = 0; for (let i = -r; i <= r; i++) { sum += at (i); }
+            for (let i = 0; i < count; i++) { dst[base + i * step] = sum / (2 * r + 1); sum += at (i + r + 1) - at (i - r); }
+        }
+    };
+    for (let k = 0; k < 3; k++) { pass (a, b, nx, nz, 1, nx); pass (b, a, nz, nx, nx, 1); }
+    return a;
+}
+
+// Ridges and posts too thin for the minimum radius (knife edges between close pockets, two or three nodes wide) are
+// opened at full resolution with that ball before the working-grid rounding: the working grid samples every few nodes
+// and misses their crests, which would survive as spikes. Outer land (within outerMm of the sheet edge) keeps its height.
+function ThinRidges (top, grid, r, outerMm)
+{
+    const { nx, nz, dx, dz } = grid;
+    if (!(r > 1.5 * Math.max (dx, dz))) { return top; }
+    const opened = BallOpenClose (top, grid, r, 1), out = Float32Array.from (top);
+    for (let j = 0; j < nz; j++) {
+        for (let i = 0; i < nx; i++) {
+            const e = Math.min (i * dx, j * dz, (nx - 1 - i) * dx, (nz - 1 - j) * dz), k = j * nx + i;
+            if (e >= outerMm) { out[k] = Math.min (top[k], opened[k]); }
+        }
+    }
+    return out;
+}
+
 export function RoundEdges (top, grid, radiusMm, { ceiling = null, depthMm = Infinity, minMm = radiusMm, outerMm = 0 } = {})
 {
     if (!(radiusMm > 0)) { return { top : Float32Array.from (top), minUsedMm : 0, maxUsedMm : 0 }; }
+    const formed = top;
+    top = ThinRidges (formed, grid, Math.min (radiusMm, minMm), outerMm);
     const { nx, nz, dx, dz } = grid, stride = Math.max (1, Math.round (radiusMm / 8 / Math.max (dx, dz)));
     // Levels from the full radius down: to minMm for inner land, and on to two working cells for outer land (within
     // outerMm of the sheet edge), which keeps its height at whatever radius it holds.
@@ -202,10 +244,11 @@ export function RoundEdges (top, grid, radiusMm, { ceiling = null, depthMm = Inf
     for (let j = 0; j < pz; j++) { for (let i = 0; i < px; i++) { const e = Math.min (i - m, j - m, cx - 1 - (i - m), cz - 1 - (j - m)) * cell; if (e < outerMm) { outer[j * px + i] = 1; } } }
     let minUsedMm = Infinity, maxUsedMm = 0, sharp = false;
     // Largest radius first; only land that cannot hold it (and its surroundings within that radius) tries the next one.
+    const L = levels.length, D = Math.max (1, Math.ceil (radiusMm / cell));
     const round = (f, sign) => {
-        let out = null, pending = null;
+        let out = null, pending = null, kept = false; const ops = [], index = new Float32Array (f.length);
         for (let l = 0; l < levels.length; l++) {
-            const rho = levels[l], last = l === levels.length - 1, o = BallOpenClose (f, wgrid, rho, sign), final = rho <= low * 1.0001;
+            const rho = levels[l], last = l === levels.length - 1, o = BallOpenClose (f, wgrid, rho, sign), final = rho <= low * 1.0001; ops.push (o);
             let near = null, near0 = null;
             if (last) {
                 const bad = new Uint8Array (f.length); let any = false;
@@ -223,12 +266,25 @@ export function RoundEdges (top, grid, radiusMm, { ceiling = null, depthMm = Inf
                 if (near && near[q] <= rho && !(final && !outer[q])) { next[q] = 1; continue; }
                 // Outer land that cannot hold even the smallest radius keeps its formed edge (the overall size and the skirt
                 // height win; the check reports it) instead of being lowered.
-                if (last && outer[q] && near0 && near0[q] <= rho) { out[q] = f[q]; sharp = true; continue; }
-                out[q] = o[q];
+                if (last && outer[q] && near0 && near0[q] <= rho) { out[q] = f[q]; index[q] = L; sharp = kept = true; continue; }
+                out[q] = o[q]; index[q] = l;
                 if (sign * (f[q] - o[q]) * cosine[q] > 0.01) { minUsedMm = Math.min (minUsedMm, rho); maxUsedMm = Math.max (maxUsedMm, rho); }
             }
             if (!next) { break; }
             pending = next;
+        }
+        // Every node takes its radius consistently with its surroundings: the smallest radius (or, on outer land, the formed
+        // edge) that any node within one full radius needs spreads to it (a max filter on the level index), then the index
+        // is blurred over half that reach and the height blends between neighbouring levels. Rims, ridges and skirt crests
+        // then change radius gradually instead of stepping between levels node by node (terraces where a ridge climbs
+        // into a post) or alternating between a full round and a sharp edge from post to strip (a ragged rim).
+        if (ops.length > 1 || kept) {
+            const t = Blur3 (MaxFilter (index, px, pz, D), px, pz, Math.max (1, D >> 1));
+            for (let q = 0; q < f.length; q++) {
+                const v = Math.min (t[q], kept ? L : ops.length - 1), a = Math.floor (v), b = Math.min (a + 1, L), w = v - a;
+                const at = l => l >= L || l >= ops.length ? f[q] : ops[l][q];
+                out[q] = at (a) * (1 - w) + at (b) * w;
+            }
         }
         return out;
     };
@@ -237,19 +293,39 @@ export function RoundEdges (top, grid, radiusMm, { ceiling = null, depthMm = Inf
     // working node changed; elsewhere it keeps its own height. Openings only lower and closings only raise.
     const changedO = new Uint8Array (px * pz), changedC = new Uint8Array (px * pz);
     for (let q = 0; q < H.length; q++) { if ((H[q] - opened[q]) * cosine[q] > 0.01) { changedO[q] = 1; } if ((closed[q] - opened[q]) * cosine[q] > 0.01) { changedC[q] = 1; } }
+    const dropO = new Float32Array (px * pz), riseC = new Float32Array (px * pz);
+    for (let q = 0; q < H.length; q++) { dropO[q] = opened[q] - H[q]; riseC[q] = closed[q] - opened[q]; }
     const keep = Math.ceil (radiusMm / Math.min (dx, dz)) + 2, f = new Float32Array (nx * nz);
     for (let j = 0; j < nz; j++) {
         const fj = j / stride, j0 = Math.min (cz - 2, Math.floor (fj)), tj = fj - j0;
         for (let i = 0; i < nx; i++) {
             const fi = i / stride, i0 = Math.min (cx - 2, Math.floor (fi)), ti = fi - i0, k = (j0 + m) * px + i0 + m, ks = [k, k + 1, k + px, k + px + 1];
-            const lerp = a => (a[k] * (1 - ti) + a[k + 1] * ti) * (1 - tj) + (a[k + px] * (1 - ti) + a[k + px + 1] * ti) * tj;
+            // Cubic B-spline over the 4 × 4 working nodes around (smooth across working cells; bilinear creases at
+            // every cell boundary and a rounded post top reads as facets).
+            const bi = Bspline (ti), bj = Bspline (tj);
+            const lerp = a => { let sum = 0; for (let b = 0; b < 4; b++) { const row = k + (b - 1) * px - 1; sum += bj[b] * (bi[0] * a[row] + bi[1] * a[row + 1] + bi[2] * a[row + 2] + bi[3] * a[row + 3]); } return sum; };
+            // The fine node moves by the working grid's change in height, interpolated (not to the interpolated coarse
+            // surface: on a curved wall foot or rim that surface is a chamfer that starts and stops cell by cell, a
+            // saw-tooth along the edge). Openings only lower and closings only raise.
             let v = top[j * nx + i];
-            if (ks.some (q => changedO[q])) { v = Math.min (v, lerp (opened)); }
+            if (ks.some (q => changedO[q])) { v += Math.min (0, lerp (dropO)); }
             // The only concave edge within a radius of the sheet edge is the skirt foot against the base plane beyond the
             // sheet: a fillet there would flare the outer wall, so it stays as formed.
-            if (Math.min (i, j, nx - 1 - i, nz - 1 - j) >= keep && ks.some (q => changedC[q])) { v = Math.max (v, lerp (closed)); }
+            if (Math.min (i, j, nx - 1 - i, nz - 1 - j) >= keep && ks.some (q => changedC[q])) { v += Math.max (0, lerp (riseC)); }
             v = Math.min (depthMm, Math.max (0, v)); if (ceiling && v > ceiling[j * nx + i]) { v = Math.max (Math.min (v, ceiling[j * nx + i]), Math.min (top[j * nx + i], v)); }
             f[j * nx + i] = v;
+        }
+    }
+    // The working grid leaves terraces one working cell apart where a ridge climbs into a post: blur the change (not the
+    // surface) over about half a working cell, so untouched land and walls stay exactly as formed.
+    if (stride > 1) {
+        const change = new Float32Array (nx * nz); for (let k = 0; k < change.length; k++) { change[k] = f[k] - top[k]; }
+        const soft = Blur3 (change, nx, nz, Math.max (1, stride >> 1));
+        for (let k = 0; k < f.length; k++) {
+            if (soft[k] === 0 && change[k] === 0) { continue; }
+            let v = Math.min (depthMm, Math.max (0, top[k] + soft[k]));
+            if (ceiling && v > ceiling[k]) { v = Math.max (Math.min (v, ceiling[k]), Math.min (top[k], v)); }
+            f[k] = v;
         }
     }
     for (let i = 0; i < nx; i++) { f[i] = 0; f[(nz - 1) * nx + i] = 0; }

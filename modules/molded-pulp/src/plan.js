@@ -89,8 +89,10 @@ export function FormShell (triangles, draft, options = {})
     progress ('thickness', 0.7); const bottom = OffsetDown (review, grid, draft.thicknessMm);
     if (features.lugs.length && Number.isFinite (slope)) { const lugFit = { rimMm : edge + 2, minRadiusMm : edgeMin }; features.lugs = ApplyLugs (top, grid, features.lugs, achieved, slope, lugFit); if (rounding) { ApplyLugs (review, grid, features.lugs, achieved, slope, lugFit); } }
     // Pockets that open into one another once rounded count as one pocket (the rules then apply to the combined cavity).
-    const reviewPockets = rounding ? PocketMetrics (review, grid, achieved - Math.max (0.5, rounding.maxUsedMm)) : pockets;
-    progress ('meshing', 0.85); const surfaces = { top : review, bottom }, display = DisplaySurfaces (grid, surfaces), component = AdaptiveShellMesh (display.grid, display.surfaces, origin, options.id || 'pulp-tray', grid.toleranceMm, Math.max (0.5, draft.thicknessMm / 2));
+    // Counted below the rounded rims and below the rib floors (a rib groove is not a pocket).
+    const ribFloorMm = Math.max (0, ...features.ribs.map (r => r.depthMm + 0.5));
+    const reviewPockets = rounding ? PocketMetrics (review, grid, achieved - Math.max (0.5, rounding.maxUsedMm, ribFloorMm)) : pockets;
+    progress ('meshing', 0.85); const surfaces = { top : review, bottom }, display = DisplaySurfaces (grid, surfaces), component = AdaptiveShellMesh (display.grid, display.surfaces, origin, options.id || 'pulp-tray', grid.toleranceMm, Math.max (1.5, draft.thicknessMm));
     // NURBS output (STEP and future solid modeling) from the same surfaces the review mesh shows, in world mm.
     const nurbs = NurbsShell (grid, surfaces, { baseY : rect.baseY, direction : options.direction || '+y', id : options.shellName || 'Tray' });
     // Phase 2 check (on request): smooth lofted walls built from this shell's review field, reported without geometry.
@@ -99,7 +101,10 @@ export function FormShell (triangles, draft, options = {})
     // Smooth display (Standard detail or finer): the tray shown from its smooth product surface instead of the review
     // mesh, whose walls saw-tooth between grid cells. Rims fall back to sharp when the plateau is too narrow for them, and
     // the review mesh stays when no smooth surface can be built (merged pockets, for example).
-    const smoothMesh = options.smoothDisplay && detail !== 'draft' ? SmoothDisplay (grid, top, achieved, draft, origin, options, component) : null;
+    // Rounding that joins pockets (land too narrow for two rims) changes the shape the smooth path would loft from the
+    // formed field: show the rounded review mesh instead of separate sharp-edged pockets whose walls nearly touch.
+    const joined = rounding && reviewPockets.pocketCount < pockets.pocketCount;
+    const smoothMesh = options.smoothDisplay && detail !== 'draft' ? (joined ? { reason : `Rounding joins ${pockets.pocketCount} pockets into ${reviewPockets.pocketCount}: the land between them is too narrow for two rims, so the rounded review surface is shown.` } : SmoothDisplay (grid, top, achieved, draft, origin, options, component)) : null;
     const volume = ShellVolume (surfaces, grid);
     const metrics = { lengthMm : r1 (rect.lengthMm), widthMm : r1 (rect.widthMm), thicknessMm : draft.thicknessMm, formDepthMm : r1 (depth), achievedDepthMm : r1 (achieved), overallHeightMm : r1 (achieved + draft.thicknessMm), footprintLengthMm : r1 (bounds.size[0]), footprintWidthMm : r1 (bounds.size[2]), productHeightMm : r1 (bounds.size[1]), pocketCount : reviewPockets.pocketCount, productIslands : islands.count, narrowestProductMm : islands.narrowestMm === null ? null : r1 (islands.narrowestMm), minRibMm : pockets.minRibMm === null ? null : r1 (pockets.minRibMm), edgeRadiusUsedMm : rounding ? { min : r1 (rounding.minUsedMm), max : r1 (rounding.maxUsedMm) } : null, detail, cellMm : Math.round (grid.cell * 1000) / 1000, gridNodes : grid.nx * grid.nz, triangles : component.triangleCount, fullGridTriangles : component.gridTriangles, volumeCm3 : r1 (volume / 1000), estimatedMassG : r1 (volume / 1000 * PulpTypes[draft.pulpType].densityGcm3), ribCount : features.ribs.length, lugCount : features.lugs.length, nestingPitchMm : features.nesting?.pitchMm ?? null, nestingRatio : features.nesting?.ratio ?? null };
     const checks = [...PulpChecks (draft, bounds, rect, metrics), ...features.warnings.map (w => ({ id : w.id, severity : w.severity || 'warning', message : w.message, basis : 'MP knowledge base · mp-des-structural-features' }))];

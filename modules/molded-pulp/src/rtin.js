@@ -50,14 +50,34 @@ function Normal (values, grid, i, j, span, sign)
     return [-gx * sign / len, sign / len, -gz * sign / len];
 }
 
+// Separable box blur, three passes (close to a Gaussian of sigma ≈ √(r² + r) nodes), clamped at the border.
+function Blur (values, nx, nz, r)
+{
+    if (r < 1) { return values; }
+    let a = Float32Array.from (values), b = new Float32Array (values.length);
+    const pass = (src, dst, count, lines, step, stride) => {
+        for (let l = 0; l < lines; l++) {
+            const base = l * stride, at = i => src[base + Math.min (count - 1, Math.max (0, i)) * step];
+            let sum = 0; for (let i = -r; i <= r; i++) { sum += at (i); }
+            for (let i = 0; i < count; i++) { dst[base + i * step] = sum / (2 * r + 1); sum += at (i + r + 1) - at (i - r); }
+        }
+    };
+    for (let k = 0; k < 3; k++) { pass (a, b, nx, nz, 1, nx); pass (b, a, nz, nx, nx, 1); }
+    return a;
+}
+
 export function AdaptiveShellMesh (grid, surfaces, origin, id = 'pulp-tray', tolerance = grid.toleranceMm ?? 0.05, smoothMm = 0.6)
 {
-    const { nx, dx, dz, x0, z0 } = grid, n = nx, length = dx * (n - 1), width = dz * (n - 1), span = Math.max (1, Math.round (smoothMm / Math.max (dx, dz)));
+    const { nx, nz, dx, dz, x0, z0 } = grid, n = nx, length = dx * (n - 1), width = dz * (n - 1), span = 1;
+    // Shading normals come from a blurred copy of each surface (sigma ≈ smoothMm): on steep walls the node heights jump
+    // several millimetres per cell and are clipped at the floor and plateau, so raw differences flip from node to node
+    // and the walls shade in streaks. Positions stay exact.
+    const r = Math.max (1, Math.round (Math.sqrt (0.25 + (smoothMm / Math.max (dx, dz)) ** 2) - 0.5)), shade = [Blur (surfaces.top, nx, nz, r), Blur (surfaces.bottom, nx, nz, r)];
     const tris = AdaptiveTriangles (surfaces.top, surfaces.bottom, n, tolerance);
     const positions = [], normals = [], uvs = [], indices = [], maps = [new Int32Array (n * n).fill (-1), new Int32Array (n * n).fill (-1)];
     const add = (x, y, z, normal) => { positions.push (x - origin[0], y, z - origin[2]); normals.push (normal[0], normal[1], normal[2]); uvs.push ((x - x0) / length, (z - z0) / width); return positions.length / 3 - 1; };
     const vertex = (side, k) => {
-        if (maps[side][k] < 0) { const i = k % n, j = (k - i) / n, values = side ? surfaces.bottom : surfaces.top; maps[side][k] = add (x0 + i * dx, values[k], z0 + j * dz, Normal (values, grid, i, j, span, side ? -1 : 1)); }
+        if (maps[side][k] < 0) { const i = k % n, j = (k - i) / n, values = side ? surfaces.bottom : surfaces.top; maps[side][k] = add (x0 + i * dx, values[k], z0 + j * dz, Normal (shade[side], grid, i, j, span, side ? -1 : 1)); }
         return maps[side][k];
     };
     const edges = new Map ();

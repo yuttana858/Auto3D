@@ -15,7 +15,7 @@ export const PulpLimits = Object.freeze ({ radiusMm : [0.5, 50], thicknessMm : [
 // Heavier tiers are computed off the main thread and shown progressively (draft first, then the requested tier).
 export const PulpDetail = Object.freeze ({
     draft : Object.freeze ({ name : 'Draft', cellMm : 2, maxSide : 257, toleranceMm : 0.15 }),
-    standard : Object.freeze ({ name : 'Standard', cellMm : 1, maxSide : 513, toleranceMm : 0.06 }),
+    standard : Object.freeze ({ name : 'Standard', cellMm : 0.6, maxSide : 513, toleranceMm : 0.06 }),
     fine : Object.freeze ({ name : 'Fine', cellMm : 0.5, maxSide : 1025, toleranceMm : 0.05 }),
     ultra : Object.freeze ({ name : 'Ultra', cellMm : 0.25, maxSide : 2049, toleranceMm : 0.04 })
 });
