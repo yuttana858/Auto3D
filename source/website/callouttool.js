@@ -18,13 +18,13 @@ export class CalloutTool
         this.website = website; this.active = false; this.drag = null;
         this.canvas = website.viewer.GetCanvas (); this.host = this.canvas.parentElement;
         if (getComputedStyle (this.host).position === 'static') { this.host.style.position = 'relative'; }
-        this.svg = Svg ('svg', { class : 'dimension_overlay callout_overlay', 'aria-label' : 'Model callouts' }, this.host);
-        this.layer = document.createElement ('details'); this.layer.className = 'dimension_layer callout_layer';
+        this.svg = Svg ('svg', { class : 'callout_overlay', 'aria-label' : 'Model callouts' }, this.host);
+        this.layer = document.createElement ('details'); this.layer.className = 'callout_layer';
         const summary = document.createElement ('summary'); this.layer.appendChild (summary);
         this.layerTitle = document.createElement ('span'); summary.appendChild (this.layerTitle);
         this.eye = document.createElement ('button'); this.eye.type = 'button'; summary.appendChild (this.eye);
         this.eye.addEventListener ('click', event => { event.preventDefault (); event.stopPropagation (); this.Run (() => this.LayerVisible (!this.Visible ())); });
-        this.list = document.createElement ('div'); this.list.className = 'dimension_layer_list'; this.layer.appendChild (this.list);
+        this.list = document.createElement ('div'); this.list.className = 'callout_layer_list'; this.layer.appendChild (this.list);
         website.navigator.meshesPanel.calloutsLayerDiv.appendChild (this.layer);
         this.layer.addEventListener ('toggle', () => website.navigator.meshesPanel.Resize ());
         this.host.addEventListener ('pointerdown', event => this.Down (event), true);
@@ -149,7 +149,7 @@ export class CalloutTool
         this.eye.textContent = this.Visible () ? '◉' : '○'; this.eye.setAttribute ('aria-label', (this.Visible () ? 'Hide' : 'Show') + ' Callouts layer'); this.eye.setAttribute ('aria-pressed', String (this.Visible ())); this.eye.disabled = editor.readOnly || editor.busy; this.list.replaceChildren ();
         for (const c of attached) {
             const row = document.createElement ('div'), show = document.createElement ('button'), label = document.createElement ('button'), remove = document.createElement ('button');
-            row.className = 'dimension_layer_item callout_layer_item'; row.dataset.severity = c.severity;
+            row.className = 'callout_layer_item'; row.dataset.severity = c.severity;
             show.type = 'button'; show.textContent = c.visible ? '◉' : '○'; show.setAttribute ('aria-label', (c.visible ? 'Hide' : 'Show') + ' callout ' + c.id); show.disabled = this.eye.disabled; show.addEventListener ('click', () => this.Run (() => this.Update (c.id, { visible : !c.visible })));
             label.type = 'button'; label.className = 'callout_layer_text'; label.textContent = (c.severity === 'warning' ? '⚠ ' : '') + CalloutLabel (c, 40); label.title = c.text + (c.source === 'review' ? ' · from the design review, replaced when the part is rebuilt' : '') + ' · click to edit'; label.disabled = this.eye.disabled; label.addEventListener ('click', () => this.Run (() => this.EditDialog (c.id)));
             remove.type = 'button'; remove.textContent = '×'; remove.setAttribute ('aria-label', 'Delete callout ' + c.id); remove.disabled = this.eye.disabled; remove.addEventListener ('click', () => this.Run (() => this.Remove (c.id)));
