@@ -44,8 +44,11 @@ export function SheetSurfaces (grid, draft)
 }
 
 // Connected pocket regions (H below the plateau) that do not touch the sheet perimeter, with their bounding boxes in mm,
-// plus the narrowest plateau rib separating two pockets (labelled multi-source distance propagation).
-export function PocketMetrics (top, grid, depth)
+// plus the narrowest plateau rib separating two pockets (labelled multi-source distance propagation). Pockets separated
+// by land narrower than joinMm act as one combined cavity: `cavities` are their unions (box, area, member pockets), and
+// minRibMm / minRibAt then measure only the land between separate cavities (`minLandMm` / `minLandAt` keep the
+// narrowest land between any two pockets).
+export function PocketMetrics (top, grid, depth, { joinMm = 0 } = {})
 {
     const { nx, nz, dx, dz, x0, z0 } = grid, n = nx * nz, label = new Int32Array (n).fill (-1), low = k => top[k] < depth - 1e-4;
     const pockets = [], stack = new Int32Array (n);
@@ -64,7 +67,7 @@ export function PocketMetrics (top, grid, depth)
         const id = perimeter ? -3 : pockets.length; for (const k of cells) { label[k] = id; }
         if (!perimeter) { pockets.push ({ x0 : x0 + i0 * dx, x1 : x0 + i1 * dx, z0 : z0 + j0 * dz, z1 : z0 + j1 * dz, areaMm2 : Math.round (cells.length * dx * dz) }); }
     }
-    const dist = new Float32Array (n).fill (Infinity), owner = new Int32Array (n).fill (-1); let queue = [];
+    const pairs = new Map (), dist = new Float32Array (n).fill (Infinity), owner = new Int32Array (n).fill (-1); let queue = [];
     for (let k = 0; k < n; k++) { if (label[k] >= 0) { dist[k] = 0; owner[k] = label[k]; queue.push (k); } }
     let minRib = Infinity, ribAt = null; const queued = new Int32Array (n).fill (-1); let round = 0;
     while (queue.length) {
@@ -76,13 +79,25 @@ export function PocketMetrics (top, grid, depth)
                 const a = s === 0 ? i + 1 : s === 1 ? i - 1 : i, b = s === 2 ? j + 1 : s === 3 ? j - 1 : j, h = s < 2 ? dx : dz;
                 if (a < 0 || b < 0 || a >= nx || b >= nz) { continue; }
                 const q = b * nx + a; if (label[q] === -3) { continue; }
-                if (owner[q] >= 0 && owner[q] !== owner[k]) { const w = dist[k] + dist[q] + h; if (w < minRib) { minRib = w; ribAt = [x0 + (i + a) / 2 * dx, z0 + (j + b) / 2 * dz]; } continue; }
+                if (owner[q] >= 0 && owner[q] !== owner[k]) {
+                    const w = dist[k] + dist[q] + h, key = Math.min (owner[q], owner[k]) * pockets.length + Math.max (owner[q], owner[k]), pair = pairs.get (key);
+                    if (!pair || w < pair.w) { pairs.set (key, { a : Math.min (owner[q], owner[k]), b : Math.max (owner[q], owner[k]), w, at : [x0 + (i + a) / 2 * dx, z0 + (j + b) / 2 * dz] }); }
+                    if (w < minRib) { minRib = w; ribAt = [x0 + (i + a) / 2 * dx, z0 + (j + b) / 2 * dz]; } continue;
+                }
                 if (dist[k] + h < dist[q]) { dist[q] = dist[k] + h; owner[q] = owner[k]; if (queued[q] !== round) { queued[q] = round; next.push (q); } }
             }
         }
         queue = next;
     }
-    return { pocketCount : pockets.length, pockets, pocketAreasMm2 : pockets.map (p => p.areaMm2), minRibMm : Number.isFinite (minRib) ? Math.max (0, minRib - Math.max (dx, dz)) : null, minRibAt : ribAt };
+    // Land width: the propagated distance less one cell (both pocket edges are sampled inside the pockets).
+    const land = w => Math.max (0, w - Math.max (dx, dz)), parent = pockets.map ((p, i) => i), find = i => parent[i] === i ? i : (parent[i] = find (parent[i]));
+    const lands = [...pairs.values ()].map (p => ({ a : p.a, b : p.b, landMm : land (p.w), at : p.at }));
+    for (const l of lands) { if (l.landMm < joinMm) { parent[find (l.a)] = find (l.b); } }
+    const groups = new Map (); pockets.forEach ((p, i) => { const r = find (i); if (!groups.has (r)) { groups.set (r, []); } groups.get (r).push (i); });
+    const cavities = [...groups.values ()].map (members => ({ x0 : Math.min (...members.map (i => pockets[i].x0)), x1 : Math.max (...members.map (i => pockets[i].x1)), z0 : Math.min (...members.map (i => pockets[i].z0)), z1 : Math.max (...members.map (i => pockets[i].z1)), areaMm2 : members.reduce ((sum, i) => sum + pockets[i].areaMm2, 0), members }));
+    let between = null; for (const l of lands) { if (find (l.a) !== find (l.b) && (!between || l.landMm < between.landMm)) { between = l; } }
+    const joins = lands.filter (l => l.landMm < joinMm);
+    return { pocketCount : pockets.length, pockets, pocketAreasMm2 : pockets.map (p => p.areaMm2), cavities, joins, minLandMm : Number.isFinite (minRib) ? land (minRib) : null, minLandAt : ribAt, minRibMm : between ? between.landMm : null, minRibAt : between ? between.at : null };
 }
 
 // Separate product footprints (4-connected nodes where a product surface was sensed) and the narrowest footprint

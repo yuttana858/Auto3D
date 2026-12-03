@@ -4,7 +4,7 @@ import { FormTop, SheetSurfaces, PocketMetrics, ShellVolume, FootprintIslands } 
 import { DetailGrid, OffsetDown, RoundEdges, SlopeLimit } from './field.js';
 import { ShellMesh } from './mesh.js';
 import { AdaptiveShellMesh } from './rtin.js';
-import { PlanFeatures } from './rules.js';
+import { PlanFeatures, PocketLandMm } from './rules.js';
 import { ApplyRibs, ApplyLugs } from './features.js';
 import { ClamshellShells, ToLocal, ComponentToWorld } from './orient.js';
 import { NurbsShell } from './nurbs/shell.js';
@@ -42,7 +42,8 @@ export function PulpChecks (draft, bounds, rect, metrics = null)
     if (edge <= draft.thicknessMm) { add ('MP-RD3', 'note', `Edge radius ${r1 (edge)} mm is not above the ${r1 (draft.thicknessMm)} mm wall: convex edges come out sharp on the tool side.`, 'Molded Pulp NURBS output (tool side = product side offset by the thickness)'); }
     if (metrics) {
         if (metrics.minRibMm !== null && metrics.minRibMm < 8) { add ('MP-R1', 'warning', `Pockets are ${r1 (metrics.minRibMm)} mm apart at the plateau; keep cavities at least 8 mm apart.`); }
-        if (metrics.productIslands > metrics.pocketCount) { add ('MP-R2', 'warning', `${metrics.productIslands} separate product footprints share ${metrics.pocketCount || 'no'} enclosed pocket${metrics.pocketCount === 1 ? '' : 's'}: products are too close for a full-depth rib between them. Spread them apart or reduce depth, draft or clearance.`); }
+        if (metrics.combinedPockets > 0) { add ('MP-R2', 'note', `${metrics.productIslands} products sit in ${metrics.pocketCount} pocket${metrics.pocketCount === 1 ? '' : 's'}: products closer than ${PocketLandMm} mm of land at the rim share one combined cavity${metrics.combinedPockets === 1 ? '' : ' each'} (too-thin land is lowered to a rounded divider), and ribs and checks treat each combined cavity as one pocket. Space products for at least ${PocketLandMm} mm of land for separate pockets.`); }
+        else if (metrics.productIslands > metrics.pocketCount) { add ('MP-R2', 'warning', `${metrics.productIslands} separate product footprints share ${metrics.pocketCount || 'no'} enclosed pocket${metrics.pocketCount === 1 ? '' : 's'}: products are too close for a full-depth rib between them. Spread them apart or reduce depth, draft or clearance.`); }
         if (metrics.achievedDepthMm < depth - 0.01) { add ('MP-H4', 'note', `Achieved depth is ${r1 (metrics.achievedDepthMm)} mm; the sheet or draft limits the requested ${r1 (depth)} mm.`); }
     }
     return out;
@@ -84,7 +85,7 @@ function Clusters (points, cellMm = 25, limit = 6)
 }
 
 // Adds `at` (component-frame points [x, y, z] in mm on the review surface) to the checks that have a place on the part.
-function LocateChecks (checks, { grid, top, origin, pockets, reviewPockets, places, islands })
+function LocateChecks (checks, { grid, top, origin, pockets, reviewPockets, places, islands, combined = [] })
 {
     const point = ([x, z]) => {
         const i = Math.max (0, Math.min (grid.nx - 1, Math.round ((x - grid.x0) / grid.dx))), j = Math.max (0, Math.min (grid.nz - 1, Math.round ((z - grid.z0) / grid.dz)));
@@ -94,7 +95,16 @@ function LocateChecks (checks, { grid, top, origin, pockets, reviewPockets, plac
         let at = [];
         if (check.id === 'MP-R1' && pockets.minRibAt) { at = [pockets.minRibAt]; }
         // Products sharing a pocket: midway between each product and its nearest neighbours in the same pocket.
-        if (check.id === 'MP-R2' && islands?.centres) {
+        // Combined cavities: one arrow each, at the divider (or the point between two products) nearest the cavity centre.
+        if (check.id === 'MP-R2' && combined.length) {
+            for (const c of combined.slice (0, 8)) {
+                const box = ([x, z]) => x >= c.x0 && x <= c.x1 && z >= c.z0 && z <= c.z1, mid = [(c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2];
+                const products = (islands?.centres || []).filter (box), between = products.flatMap ((a, i) => products.slice (i + 1).map (b => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]));
+                const dividers = (pockets.joins || []).map (j => j.at).filter (box), options = dividers.length ? dividers : between;
+                if (options.length) { at.push (options.reduce ((best, p) => Math.hypot (p[0] - mid[0], p[1] - mid[1]) < Math.hypot (best[0] - mid[0], best[1] - mid[1]) ? p : best)); }
+            }
+        }
+        else if (check.id === 'MP-R2' && islands?.centres) {
             for (const r of reviewPockets.pockets) {
                 const inside = islands.centres.filter (([x, z]) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1);
                 for (const a of inside) {
@@ -121,8 +131,14 @@ export function FormShell (triangles, draft, options = {})
     progress ('sensing', 0.1); const field = BottomHeightfield (triangles, grid, rect.baseY);
     progress ('forming', 0.3); const { top, slope, cleared } = FormTop (field, grid, draft, depth);
     let achieved = 0; for (const v of top) { if (v > achieved) { achieved = v; } }
-    progress ('features', 0.55); const pockets = PocketMetrics (top, grid, achieved), islands = FootprintIslands (field, grid);
-    const features = PlanFeatures ({ draft, depthMm : achieved, slope : Number.isFinite (slope) ? slope : 1e6, rect, pockets : pockets.pockets, skirtRunMm : Number.isFinite (slope) ? achieved / slope : 0, clamshell : options.clamshell || 'none' });
+    progress ('features', 0.55);
+    // Pockets closer than the minimum land act as one cavity when edges are rounded (the rounding then lowers that land).
+    const edgeOn = (draft.edgeRadiusMm ?? 0) > 0, pockets = PocketMetrics (top, grid, achieved, { joinMm : edgeOn ? PocketLandMm : 0 }), islands = FootprintIslands (field, grid);
+    // Products in each cavity (by footprint centre): a cavity holding several products is one combined pocket, whether
+    // forming already merged them or their land was too narrow to keep.
+    const inside = (c, [x, z]) => x >= c.x0 && x <= c.x1 && z >= c.z0 && z <= c.z1;
+    for (const c of pockets.cavities) { c.products = islands.centres.filter (p => inside (c, p)).length; }
+    const features = PlanFeatures ({ draft, depthMm : achieved, slope : Number.isFinite (slope) ? slope : 1e6, rect, pockets : pockets.cavities, skirtRunMm : Number.isFinite (slope) ? achieved / slope : 0, clamshell : options.clamshell || 'none' });
     if (features.ribs.length) { ApplyRibs (top, grid, features.ribs, achieved, Number.isFinite (slope) ? slope : 1e6); }
     // Rolling-ball edge rounding (KB G-04: molded fibre always forms with rounded edges): the review surface, the tool
     // side, the faceted STEP and the checks use the rounded shape; the smooth NURBS path keeps the formed one and adds its
@@ -132,7 +148,7 @@ export function FormShell (triangles, draft, options = {})
     // Land next to the sheet edge (strips between the outer pockets and the skirt) keeps its height at any radius, so the
     // requested overall size holds; between pockets the minimum applies and too-thin ridges are lowered (MP-RD5 warns).
     const sheetExtra = SheetExtraMm (draft), outerMm = Math.max (sheetExtra.lengthMm, sheetExtra.widthMm) / 2 + draft.clearanceMm + edge;
-    const rounding = edge > 0 ? RoundEdges (top, grid, edge, { ceiling : cleared, depthMm : achieved, minMm : Math.min (edge, edgeMin), outerMm }) : null;
+    const rounding = edge > 0 ? RoundEdges (top, grid, edge, { ceiling : cleared, depthMm : achieved, minMm : Math.min (edge, edgeMin), outerMm, thinMm : PocketLandMm / 2 }) : null;
     // Balls rest only at grid nodes, so a few rounded steps can come out steeper than the draft: limit the slope again
     // (this only lowers, opening walls away from the product) so the part still releases from a straight-pull tool.
     const review = rounding ? SlopeLimit (rounding.top, grid, Number.isFinite (slope) ? slope : Infinity) : top;
@@ -154,10 +170,12 @@ export function FormShell (triangles, draft, options = {})
     // the review mesh stays when no smooth surface can be built (merged pockets, for example).
     // Rounding that joins pockets (land too narrow for two rims) changes the shape the smooth path would loft from the
     // formed field: show the rounded review mesh instead of separate sharp-edged pockets whose walls nearly touch.
-    const joined = rounding && reviewPockets.pocketCount < pockets.pocketCount;
-    const smoothMesh = options.smoothDisplay && detail !== 'draft' ? (joined ? { reason : `Rounding joins ${pockets.pocketCount} pockets into ${reviewPockets.pocketCount}: the land between them is too narrow for two rims, so the rounded review surface is shown.` } : SmoothDisplay (grid, top, achieved, draft, origin, options, component)) : null;
+    // A combined cavity counts as one pocket even where a lowered divider still stands above the counting level.
+    const combined = pockets.cavities.filter (c => c.members.length > 1 || c.products > 1), pocketCount = Math.min (reviewPockets.pocketCount, pockets.cavities.length);
+    const joined = rounding && pocketCount < pockets.pocketCount;
+    const smoothMesh = options.smoothDisplay && detail !== 'draft' ? (joined ? { reason : `Rounding joins ${pockets.pocketCount} pockets into ${pocketCount}: the land between them is too narrow for two rims, so the rounded review surface is shown.` } : SmoothDisplay (grid, top, achieved, draft, origin, options, component)) : null;
     const volume = ShellVolume (surfaces, grid);
-    const metrics = { lengthMm : r1 (rect.lengthMm), widthMm : r1 (rect.widthMm), thicknessMm : draft.thicknessMm, formDepthMm : r1 (depth), achievedDepthMm : r1 (achieved), overallHeightMm : r1 (achieved + draft.thicknessMm), footprintLengthMm : r1 (bounds.size[0]), footprintWidthMm : r1 (bounds.size[2]), productHeightMm : r1 (bounds.size[1]), pocketCount : reviewPockets.pocketCount, productIslands : islands.count, narrowestProductMm : islands.narrowestMm === null ? null : r1 (islands.narrowestMm), minRibMm : pockets.minRibMm === null ? null : r1 (pockets.minRibMm), edgeRadiusUsedMm : rounding ? { min : r1 (rounding.minUsedMm), max : r1 (rounding.maxUsedMm) } : null, detail, cellMm : Math.round (grid.cell * 1000) / 1000, gridNodes : grid.nx * grid.nz, triangles : component.triangleCount, fullGridTriangles : component.gridTriangles, volumeCm3 : r1 (volume / 1000), estimatedMassG : r1 (volume / 1000 * PulpTypes[draft.pulpType].densityGcm3), ribCount : features.ribs.length, lugCount : features.lugs.length, nestingPitchMm : features.nesting?.pitchMm ?? null, nestingRatio : features.nesting?.ratio ?? null };
+    const metrics = { lengthMm : r1 (rect.lengthMm), widthMm : r1 (rect.widthMm), thicknessMm : draft.thicknessMm, formDepthMm : r1 (depth), achievedDepthMm : r1 (achieved), overallHeightMm : r1 (achieved + draft.thicknessMm), footprintLengthMm : r1 (bounds.size[0]), footprintWidthMm : r1 (bounds.size[2]), productHeightMm : r1 (bounds.size[1]), pocketCount, combinedPockets : combined.length, productIslands : islands.count, narrowestProductMm : islands.narrowestMm === null ? null : r1 (islands.narrowestMm), minRibMm : pockets.minRibMm === null ? null : r1 (pockets.minRibMm), edgeRadiusUsedMm : rounding ? { min : r1 (rounding.minUsedMm), max : r1 (rounding.maxUsedMm) } : null, detail, cellMm : Math.round (grid.cell * 1000) / 1000, gridNodes : grid.nx * grid.nz, triangles : component.triangleCount, fullGridTriangles : component.gridTriangles, volumeCm3 : r1 (volume / 1000), estimatedMassG : r1 (volume / 1000 * PulpTypes[draft.pulpType].densityGcm3), ribCount : features.ribs.length, lugCount : features.lugs.length, nestingPitchMm : features.nesting?.pitchMm ?? null, nestingRatio : features.nesting?.ratio ?? null };
     const checks = [...PulpChecks (draft, bounds, rect, metrics), ...features.warnings.map (w => ({ id : w.id, severity : w.severity || 'warning', message : w.message, basis : 'MP knowledge base · mp-des-structural-features' }))];
     if (rounding?.sharpOuter) {
         checks.push ({ id : 'MP-RD6', severity : 'warning', message : `The plateau strip between the outer pockets and the skirt is too narrow for rounded rims, so those edges stay sharp to keep the requested ${r1 (rect.lengthMm)} × ${r1 (rect.widthMm)} mm size. Turn on Auto-adjust length × width (or add material) for rounded rims.`, basis : 'MP knowledge base · mp-des-dfm-checklist-and-rule-tables (G-04)' });
@@ -166,7 +184,7 @@ export function FormShell (triangles, draft, options = {})
         checks.push ({ id : 'MP-RD5', severity : 'warning', message : `Narrow land holds only ${r1 (rounding.minUsedMm)} mm edges, not ${r1 (edge)} mm: posts, ridges or strips narrower than two radii are rounded smaller${rounding.minUsedMm <= edgeMin + 0.05 ? ', and where even the ' + r1 (edgeMin) + ' mm minimum does not fit they are lowered (pockets may open into one another)' : ''}. Widen the spacing or add material for full radii.`, basis : 'MP knowledge base · mp-des-dfm-checklist-and-rule-tables (G-04, G-10)' });
     }
     // Where each located check points on the part (the review callouts): component-frame mm, on the review surface.
-    LocateChecks (checks, { grid, top : review, origin, pockets, reviewPockets, places : rounding?.places, islands });
+    LocateChecks (checks, { grid, top : review, origin, pockets, reviewPockets, places : rounding?.places, islands, combined });
     progress ('done', 1);
     if (smoothMesh?.component) {
         metrics.display = 'smooth'; metrics.triangles = smoothMesh.component.triangleCount; metrics.radii = { ...smoothMesh.radii };

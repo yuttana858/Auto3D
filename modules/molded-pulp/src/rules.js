@@ -11,6 +11,7 @@ const KB = {
 };
 const r1 = v => Math.round (v * 10) / 10;
 const LandMm = 8;          // minimum land between features (KB: features ≥ 8 mm apart; rib walls ≥ 8 mm apart)
+export const PocketLandMm = LandMm;
 const PanelMm = 100;       // break up flat areas larger than about 100 × 100 mm
 const LugLengthMm = 10;    // tangential lug length (typical industry value)
 
@@ -26,6 +27,14 @@ function Bands (pockets, lo, hi)
 }
 
 export const PulpRuleBase = Object.freeze ([
+    // Pockets closer than the minimum land cannot keep a formable wall between them: they act as one combined cavity, and
+    // every later rule sees that cavity as one pocket (its box spans all member pockets).
+    { id : 'POCKET-COMBINE', kind : 'check', title : 'Pockets closer than 8 mm act as one cavity', basis : KB.dfm, run (c) {
+        const combined = c.pockets.filter (p => p.members?.length > 1 || p.products > 1);
+        if (!combined.length) { return c.pockets.length > 1 ? `All ${c.pockets.length} pockets keep at least ${LandMm} mm of land between them.` : 'One pocket.'; }
+        const what = p => p.members?.length > 1 ? `${p.members.length} pockets combine into one` : `${p.products} products share one`;
+        return combined.map (p => `${what (p)} ${r1 (p.x1 - p.x0)} × ${r1 (p.z1 - p.z0)} mm cavity`).join ('; ') + (combined.some (p => p.members?.length > 1) ? ` (land under ${LandMm} mm is lowered to a rounded divider)` : '') + '; the rules below treat each as one pocket.';
+    } },
     { id : 'RIB-ENABLE', kind : 'parameter', title : 'Ribs requested', basis : KB.ribs, run (c, plan) {
         plan.ribsEnabled = c.draft.ribs !== 'off';
         return plan.ribsEnabled ? 'Automatic rib placement is on.' : 'Ribs are off for this draft.';

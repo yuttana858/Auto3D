@@ -146,12 +146,25 @@ describe ('Molded Pulp tray forming', function () {
     it ('flags DFM issues from the knowledge-base rules', () => {
         const ids = plan => plan.checks.map (c => c.id);
         assert.ok (!ids (plan).includes ('MP-R1'), '20 mm gaps leave ribs wider than 8 mm');
-        assert.ok (ids (PlanTray (SixPack (10), draft)).includes ('MP-R1'));
+        // Land under 8 mm no longer stands as a thin rib (MP-R1): those pockets combine into one cavity (MP-R2 note).
+        const close = PlanTray (SixPack (10), draft); assert.ok (!ids (close).includes ('MP-R1')); assert.equal (close.checks.find (c => c.id === 'MP-R2').severity, 'note');
         const merged = PlanTray (SixPack (2), draft); assert.ok (ids (merged).includes ('MP-R2')); assert.equal (merged.metrics.productIslands, 6);
         assert.ok (ids (PlanTray (SixPack (), UpdatePulpDraft (draft, { extraLengthMm : 2, extraWidthMm : 2 }))).includes ('MP-M1'));
         const deep = PlanTray (SixPack (), UpdatePulpDraft (draft, { formDepthMm : 100, extraLengthMm : 60, extraWidthMm : 60 })); assert.ok (ids (deep).includes ('MP-H1')); assert.ok (ids (deep).includes ('MP-H2'));
         assert.ok (ids (PlanTray (SixPack (), UpdatePulpDraft (draft, { thicknessMm : 0.8 }))).includes ('MP-T1'));
         assert.ok (ids (PlanTray (SixPack (), UpdatePulpDraft (draft, { draftDeg : 0 }))).includes ('MP-D0'));
+    });
+    it ('treats pockets closer than the minimum land as one combined cavity', () => {
+        const close = PlanTray (SixPack (10), draft), m = close.metrics, r2 = close.checks.find (c => c.id === 'MP-R2');
+        assert.equal (m.pocketCount, 1); assert.equal (m.combinedPockets, 1); assert.equal (m.productIslands, 6); assert.equal (m.minRibMm, null);
+        assert.match (close.features.trace.find (t => t.rule === 'POCKET-COMBINE').decision, /6 pockets combine into one/);
+        assert.equal (r2.at.length, 1, 'one arrow per combined cavity');
+        // The divider is lowered (less fibre) but never above the formed surface, and wide land is untouched.
+        const keep = UpdatePulpDraft (draft, { ribs : 'off', lugs : 'off' }), shell = FormShell (SixPack (10), keep, { keepSurfaces : true }), top = shell.surfaces.top, formed = shell.formed;
+        let lowered = 0; for (let k = 0; k < top.length; k++) { assert.ok (top[k] <= formed[k] + 1e-4); if (formed[k] - top[k] > 5) { lowered++; } }
+        assert.ok (lowered > 0, 'thin land is lowered into a divider');
+        const apart = PlanTray (SixPack (20), draft); assert.equal (apart.metrics.combinedPockets, 0); assert.equal (apart.metrics.pocketCount, 6);
+        assert.match (apart.features.trace.find (t => t.rule === 'POCKET-COMBINE').decision, /keep at least 8 mm/);
     });
     it ('conforms to a curved underside', () => {
         const toilet = PlanTray (Dome (), UpdatePulpDraft (DefaultPulpDraft ('type1'), { formDepthMm : 25, extraLengthMm : 60, extraWidthMm : 60, ribs : 'off', lugs : 'off' }));
