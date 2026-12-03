@@ -62,6 +62,57 @@ function DisplaySurfaces (grid, surfaces)
 
 function Origin (rect) { return [(rect.x0 + rect.x1) / 2, rect.baseY, (rect.z0 + rect.z1) / 2]; }
 
+// Groups sheet points (x, z mm) into clusters of neighbouring cells (cellMm bins joined across edges and corners) and
+// returns each cluster's point nearest its centroid, largest clusters first.
+function Clusters (points, cellMm = 25, limit = 6)
+{
+    const bins = new Map ();
+    for (const p of points) { const key = Math.floor (p[0] / cellMm) + ',' + Math.floor (p[1] / cellMm); if (!bins.has (key)) { bins.set (key, []); } bins.get (key).push (p); }
+    const seen = new Set (), groups = [];
+    for (const key of bins.keys ()) {
+        if (seen.has (key)) { continue; }
+        const members = [], stack = [key]; seen.add (key);
+        while (stack.length) {
+            const k = stack.pop (); members.push (...bins.get (k)); const [a, b] = k.split (',').map (Number);
+            for (let da = -1; da <= 1; da++) { for (let db = -1; db <= 1; db++) { const n = (a + da) + ',' + (b + db); if (bins.has (n) && !seen.has (n)) { seen.add (n); stack.push (n); } } }
+        }
+        const cx = members.reduce ((t, p) => t + p[0], 0) / members.length, cz = members.reduce ((t, p) => t + p[1], 0) / members.length;
+        let best = members[0], d = Infinity; for (const p of members) { const e = (p[0] - cx) ** 2 + (p[1] - cz) ** 2; if (e < d) { d = e; best = p; } }
+        groups.push ({ at : best, count : members.length });
+    }
+    return groups.sort ((a, b) => b.count - a.count).slice (0, limit).map (g => g.at);
+}
+
+// Adds `at` (component-frame points [x, y, z] in mm on the review surface) to the checks that have a place on the part.
+function LocateChecks (checks, { grid, top, origin, pockets, reviewPockets, places, islands })
+{
+    const point = ([x, z]) => {
+        const i = Math.max (0, Math.min (grid.nx - 1, Math.round ((x - grid.x0) / grid.dx))), j = Math.max (0, Math.min (grid.nz - 1, Math.round ((z - grid.z0) / grid.dz)));
+        return [Math.round ((x - origin[0]) * 10) / 10, Math.round (top[j * grid.nx + i] * 10) / 10, Math.round ((z - origin[2]) * 10) / 10];
+    };
+    for (const check of checks) {
+        let at = [];
+        if (check.id === 'MP-R1' && pockets.minRibAt) { at = [pockets.minRibAt]; }
+        // Products sharing a pocket: midway between each product and its nearest neighbours in the same pocket.
+        if (check.id === 'MP-R2' && islands?.centres) {
+            for (const r of reviewPockets.pockets) {
+                const inside = islands.centres.filter (([x, z]) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1);
+                for (const a of inside) {
+                    const d = Math.min (...inside.filter (b => b !== a).map (b => Math.hypot (a[0] - b[0], a[1] - b[1])));
+                    for (const b of inside) {
+                        if (b === a || Math.hypot (a[0] - b[0], a[1] - b[1]) > d * 1.05) { continue; }
+                        const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (!at.some (p => Math.hypot (p[0] - mid[0], p[1] - mid[1]) < 1)) { at.push (mid); }
+                    }
+                }
+            }
+            at = at.slice (0, 8);
+        }
+        if (check.id === 'MP-RD6' && places) { at = Clusters (places.sharp); }
+        if (check.id === 'MP-RD5' && places) { at = Clusters (places.small); }
+        if (at.length) { check.at = at.map (point); }
+    }
+}
+
 // One shell formed in its own frame (+Y = pull direction): sense → form → rules → ribs → offset → lugs → adaptive mesh.
 export function FormShell (triangles, draft, options = {})
 {
@@ -114,6 +165,8 @@ export function FormShell (triangles, draft, options = {})
     if (rounding && rounding.minUsedMm > 0 && rounding.minUsedMm < edge - 0.05) {
         checks.push ({ id : 'MP-RD5', severity : 'warning', message : `Narrow land holds only ${r1 (rounding.minUsedMm)} mm edges, not ${r1 (edge)} mm: posts, ridges or strips narrower than two radii are rounded smaller${rounding.minUsedMm <= edgeMin + 0.05 ? ', and where even the ' + r1 (edgeMin) + ' mm minimum does not fit they are lowered (pockets may open into one another)' : ''}. Widen the spacing or add material for full radii.`, basis : 'MP knowledge base · mp-des-dfm-checklist-and-rule-tables (G-04, G-10)' });
     }
+    // Where each located check points on the part (the review callouts): component-frame mm, on the review surface.
+    LocateChecks (checks, { grid, top : review, origin, pockets, reviewPockets, places : rounding?.places, islands });
     progress ('done', 1);
     if (smoothMesh?.component) {
         metrics.display = 'smooth'; metrics.triangles = smoothMesh.component.triangleCount; metrics.radii = { ...smoothMesh.radii };

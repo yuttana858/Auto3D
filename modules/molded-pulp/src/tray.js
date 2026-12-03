@@ -66,7 +66,7 @@ export function PocketMetrics (top, grid, depth)
     }
     const dist = new Float32Array (n).fill (Infinity), owner = new Int32Array (n).fill (-1); let queue = [];
     for (let k = 0; k < n; k++) { if (label[k] >= 0) { dist[k] = 0; owner[k] = label[k]; queue.push (k); } }
-    let minRib = Infinity; const queued = new Int32Array (n).fill (-1); let round = 0;
+    let minRib = Infinity, ribAt = null; const queued = new Int32Array (n).fill (-1); let round = 0;
     while (queue.length) {
         // A node joins the next wave once even when several neighbours shorten its distance in this one.
         const next = []; round++;
@@ -76,20 +76,20 @@ export function PocketMetrics (top, grid, depth)
                 const a = s === 0 ? i + 1 : s === 1 ? i - 1 : i, b = s === 2 ? j + 1 : s === 3 ? j - 1 : j, h = s < 2 ? dx : dz;
                 if (a < 0 || b < 0 || a >= nx || b >= nz) { continue; }
                 const q = b * nx + a; if (label[q] === -3) { continue; }
-                if (owner[q] >= 0 && owner[q] !== owner[k]) { minRib = Math.min (minRib, dist[k] + dist[q] + h); continue; }
+                if (owner[q] >= 0 && owner[q] !== owner[k]) { const w = dist[k] + dist[q] + h; if (w < minRib) { minRib = w; ribAt = [x0 + (i + a) / 2 * dx, z0 + (j + b) / 2 * dz]; } continue; }
                 if (dist[k] + h < dist[q]) { dist[q] = dist[k] + h; owner[q] = owner[k]; if (queued[q] !== round) { queued[q] = round; next.push (q); } }
             }
         }
         queue = next;
     }
-    return { pocketCount : pockets.length, pockets, pocketAreasMm2 : pockets.map (p => p.areaMm2), minRibMm : Number.isFinite (minRib) ? Math.max (0, minRib - Math.max (dx, dz)) : null };
+    return { pocketCount : pockets.length, pockets, pocketAreasMm2 : pockets.map (p => p.areaMm2), minRibMm : Number.isFinite (minRib) ? Math.max (0, minRib - Math.max (dx, dz)) : null, minRibAt : ribAt };
 }
 
 // Separate product footprints (4-connected nodes where a product surface was sensed) and the narrowest footprint
 // extent among them, for comparing with pockets and for the per-product depth-to-width check.
 export function FootprintIslands (field, grid)
 {
-    const { nx, nz, dx, dz } = grid, seen = new Uint8Array (nx * nz), stack = new Int32Array (nx * nz); let count = 0, narrowest = Infinity;
+    const { nx, nz, dx, dz } = grid, seen = new Uint8Array (nx * nz), stack = new Int32Array (nx * nz), centres = []; let count = 0, narrowest = Infinity;
     for (let start = 0; start < seen.length; start++) {
         if (seen[start] || !Number.isFinite (field[start])) { continue; }
         count++; let size = 0, i0 = Infinity, i1 = -Infinity, j0 = Infinity, j1 = -Infinity; stack[size++] = start; seen[start] = 1;
@@ -100,9 +100,9 @@ export function FootprintIslands (field, grid)
             if (j > 0 && !seen[k - nx] && Number.isFinite (field[k - nx])) { seen[k - nx] = 1; stack[size++] = k - nx; }
             if (j < nz - 1 && !seen[k + nx] && Number.isFinite (field[k + nx])) { seen[k + nx] = 1; stack[size++] = k + nx; }
         }
-        narrowest = Math.min (narrowest, (i1 - i0) * dx, (j1 - j0) * dz);
+        narrowest = Math.min (narrowest, (i1 - i0) * dx, (j1 - j0) * dz); centres.push ([grid.x0 + (i0 + i1) / 2 * dx, grid.z0 + (j0 + j1) / 2 * dz]);
     }
-    return { count, narrowestMm : Number.isFinite (narrowest) ? narrowest : null };
+    return { count, narrowestMm : Number.isFinite (narrowest) ? narrowest : null, centres };
 }
 
 export function ShellVolume (surfaces, grid)

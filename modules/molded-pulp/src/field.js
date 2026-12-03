@@ -286,8 +286,16 @@ export function RoundEdges (top, grid, radiusMm, { ceiling = null, depthMm = Inf
                 out[q] = at (a) * (1 - w) + at (b) * w;
             }
         }
+        // Where the review should point (sheet mm): nodes kept sharp, and nodes rounded smaller than the requested radius.
+        for (let q = 0; q < f.length; q++) {
+            if (Math.abs (out[q] - f[q]) * cosine[q] <= 0.01 && index[q] < L) { continue; }
+            const wi = (q % px) - m, wj = Math.floor (q / px) - m; if (wi < 0 || wj < 0 || wi >= cx || wj >= cz) { continue; }
+            const at = [grid.x0 + wi * stride * dx, grid.z0 + wj * stride * dz];
+            if (index[q] >= L) { places.sharp.push (at); } else if (levels[Math.floor (index[q])] < radiusMm - 0.05) { places.small.push (at); }
+        }
         return out;
     };
+    const places = { sharp : [], small : [] };
     const opened = round (H, 1), closed = round (opened, -1);
     // Back on the full grid: a node takes the rounded value (bilinear between working nodes) only where a surrounding
     // working node changed; elsewhere it keeps its own height. Openings only lower and closings only raise.
@@ -330,7 +338,7 @@ export function RoundEdges (top, grid, radiusMm, { ceiling = null, depthMm = Inf
     }
     for (let i = 0; i < nx; i++) { f[i] = 0; f[(nz - 1) * nx + i] = 0; }
     for (let j = 0; j < nz; j++) { f[j * nx] = 0; f[j * nx + nx - 1] = 0; }
-    return { top : f, minUsedMm : Number.isFinite (minUsedMm) ? minUsedMm : 0, maxUsedMm, sharpOuter : sharp };
+    return { top : f, minUsedMm : Number.isFinite (minUsedMm) ? minUsedMm : 0, maxUsedMm, sharpOuter : sharp, places };
 }
 
 // Outer (tool-side) surface: the inner surface offset by the wall thickness along its normal. On fine grids the exact
