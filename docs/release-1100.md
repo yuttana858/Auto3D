@@ -115,3 +115,21 @@ A model in another known unit now keeps its real size when added to a scene. For
   - Unit tests: 1315 passing and 11 failing. Main alone gives 1301 passing with the same 11 failures (selection, shortcut and array-feedback tests from main's selection rework), so none are new.
   - Packaging module: 119 passing. MCP: 73 passing. Lint is clean.
   - Browser `can-collar`, `import-units`, `packaging-accessories`, `autopack-sequence`, `board-appearance`, `cad-apply`, `packaging-module`, `primary-label-cad` and `primary-products` pass.
+
+## Repairs to main's failing tests (main deploys were blocked)
+
+Main's Cloudflare deploy runs the unit tests, and 11 of them were failing after the selection and shortcut rework (#181), so main had not deployed since #180. This release fixes them:
+
+- **Undo retry (a real bug).** `SceneHistory.Replay` re-adds a failed Undo/Redo step only if the step has not already put itself back. 3Dstudio's restore does that itself, so a failed Undo used to appear twice in the history.
+- **Shortcut handling.** `KeyDown` looks up open dialogs only when a document exists, and treats the event target itself, or an ancestor, as text entry. In the browser the behaviour is the same.
+- **Array cleanup.** `CreateArray` asks the viewer to render only when a viewer exists.
+- **Stale tests updated for #181:**
+  - the selection outline replaced the selection box
+  - the rectangle selection fixture now has `navigation.enabled`
+  - the toolbar buttons are now named "Undo last edit" / "Redo last edit"
+
+Results:
+
+- **Unit:** 1326 passing, 0 failing.
+- **Browser smoke suite:** `auth`, `landing-signin`, `workspace-commands`, `workspace-editing`, `module-panels`, `command-bar`, `messenger-ai-history`, `ai-creations`, `packaging-module`, `mcp-consent` and `cad-conversion` pass. So do `selection-groups`, `selected-orbit`, `can-collar` and `import-units`.
+- **Still failing:** browser `3dstudio` times out at "coalesced width and depth" on unchanged main as well. It is not in the smoke suite and is left for a separate fix.
