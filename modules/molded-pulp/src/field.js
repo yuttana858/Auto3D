@@ -111,39 +111,46 @@ export function MinFilterOctagon (values, grid, radius)
     return out;
 }
 
-// Exact ball erosion on a (possibly coarser) grid: L(p) = min over |q − p| <= t of H(q) − sqrt(t² − |q − p|²).
-export function BallErosion (top, grid, thickness)
+// Window min (sign −1) or max (sign +1) over a (2ri+1) × (2rj+1) box, clamped to the grid (separable).
+function WindowExtreme (values, nx, nz, ri, rj, sign)
 {
-    const { nx, nz, dx, dz } = grid, ri = Math.floor (thickness / dx), rj = Math.floor (thickness / dz), offsets = [];
-    for (let b = -rj; b <= rj; b++) { for (let a = -ri; a <= ri; a++) { const d = Math.hypot (a * dx, b * dz); if (d <= thickness) { offsets.push (a, b, Math.sqrt (thickness * thickness - d * d)); } } }
-    const out = new Float32Array (top.length);
-    for (let j = 0; j < nz; j++) {
-        for (let i = 0; i < nx; i++) {
-            let m = top[j * nx + i] - thickness;
-            for (let o = 0; o < offsets.length; o += 3) { const a = i + offsets[o], b = j + offsets[o + 1]; if (a >= 0 && b >= 0 && a < nx && b < nz) { const v = top[b * nx + a] - offsets[o + 2]; if (v < m) { m = v; } } }
-            out[j * nx + i] = m;
-        }
-    }
-    return out;
+    const a = new Float32Array (values.length), b = new Float32Array (values.length);
+    for (let j = 0; j < nz; j++) { const row = j * nx; for (let i = 0; i < nx; i++) { let m = values[row + i] * sign; const lo = Math.max (0, i - ri), hi = Math.min (nx - 1, i + ri); for (let x = lo; x <= hi; x++) { const v = values[row + x] * sign; if (v > m) { m = v; } } a[row + i] = m; } }
+    for (let i = 0; i < nx; i++) { for (let j = 0; j < nz; j++) { let m = a[j * nx + i]; const lo = Math.max (0, j - rj), hi = Math.min (nz - 1, j + rj); for (let y = lo; y <= hi; y++) { const v = a[y * nx + i]; if (v > m) { m = v; } } b[j * nx + i] = m * sign; } }
+    return b;
 }
-
-// Exact ball dilation, the counterpart of BallErosion: U(p) = max over |q − p| <= r of L(q) + sqrt(r² − |q − p|²).
-function BallDilation (low, grid, r)
+// Ball offsets sorted by cap height, tallest (the centre) first, so the scan can stop once the window bound rules out the rest.
+function BallOffsets (grid, r)
 {
-    const { nx, nz, dx, dz } = grid, ri = Math.floor (r / dx), rj = Math.floor (r / dz), da = [], db = [], dk = [], dc = [];
-    for (let b = -rj; b <= rj; b++) { for (let a = -ri; a <= ri; a++) { const d = Math.hypot (a * dx, b * dz); if (d <= r) { da.push (a); db.push (b); dk.push (b * nx + a); dc.push (Math.sqrt (r * r - d * d)); } } }
-    const n = dk.length, out = new Float32Array (low.length);
+    const { nx, dx, dz } = grid, ri = Math.floor (r / dx), rj = Math.floor (r / dz), list = [];
+    for (let b = -rj; b <= rj; b++) { for (let a = -ri; a <= ri; a++) { const d = Math.hypot (a * dx, b * dz); if (d <= r) { list.push ([a, b, Math.sqrt (r * r - d * d)]); } } }
+    list.sort ((p, q) => q[2] - p[2]);
+    return { ri, rj, n : list.length, da : Int32Array.from (list, p => p[0]), db : Int32Array.from (list, p => p[1]), dk : Int32Array.from (list, p => p[1] * nx + p[0]), dc : Float64Array.from (list, p => p[2]) };
+}
+// sign −1: erosion L(p) = min (H(q) − c); sign +1: dilation U(p) = max (L(q) + c). Exact; offsets that cannot beat the current
+// value given the window bound are skipped.
+function BallMorph (f, grid, r, sign)
+{
+    const { nx, nz } = grid, { ri, rj, n, da, db, dk, dc } = BallOffsets (grid, r), bound = WindowExtreme (f, nx, nz, ri, rj, sign), out = new Float32Array (f.length);
     for (let j = 0; j < nz; j++) {
         const inner = j >= rj && j < nz - rj;
         for (let i = 0; i < nx; i++) {
-            const k = j * nx + i; let m = -Infinity;
-            if (inner && i >= ri && i < nx - ri) { for (let o = 0; o < n; o++) { const v = low[k + dk[o]] + dc[o]; if (v > m) { m = v; } } }
-            else { for (let o = 0; o < n; o++) { const a = i + da[o], b = j + db[o]; if (a >= 0 && b >= 0 && a < nx && b < nz) { const v = low[k + dk[o]] + dc[o]; if (v > m) { m = v; } } } }
-            out[k] = m;
+            const k = j * nx + i, w = bound[k] * sign; let m = -Infinity;
+            if (inner && i >= ri && i < nx - ri) {
+                for (let o = 0; o < n; o++) { const c = dc[o]; if (w + c <= m) { break; } const v = f[k + dk[o]] * sign + c; if (v > m) { m = v; } }
+            } else {
+                for (let o = 0; o < n; o++) { const c = dc[o]; if (w + c <= m) { break; } const a = i + da[o], b = j + db[o]; if (a >= 0 && b >= 0 && a < nx && b < nz) { const v = f[k + dk[o]] * sign + c; if (v > m) { m = v; } } }
+            }
+            out[k] = m * sign;
         }
     }
     return out;
 }
+// Exact ball erosion on a (possibly coarser) grid: L(p) = min over |q − p| <= t of H(q) − sqrt(t² − |q − p|²).
+export function BallErosion (top, grid, thickness) { return BallMorph (top, grid, thickness, -1); }
+
+// Exact ball dilation, the counterpart of BallErosion: U(p) = max over |q − p| <= r of L(q) + sqrt(r² − |q − p|²).
+function BallDilation (low, grid, r) { return BallMorph (low, grid, r, 1); }
 
 // Exact ball opening (sign +1: rounds convex edges) or closing (sign −1: concave edges) of a heightfield. One ball, not a
 // chain of small ones: a chain's side profile is only as steep as its small grid balls, which chamfers drafted walls.

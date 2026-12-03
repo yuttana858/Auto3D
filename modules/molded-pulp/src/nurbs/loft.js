@@ -170,7 +170,8 @@ export function LoftPocketWalls (grid, H, { depthMm, floorMm = 0, outlineToleran
             // Beyond the arcs the review skirt still curves a little (its own forming radius), so the exempt zone reaches 3 mm
             // past the tangent points.
             const reach = Math.max (...rounded.map (r => r.reach)) + 3, apexes = rounded.flatMap (r => r.apexes);
-            const exempt = (x, z) => apexes.some (([ax, az]) => Math.hypot (x - ax, z - az) <= reach);
+            const reach2 = reach * reach, ax = Float64Array.from (apexes, p => p[0]), az = Float64Array.from (apexes, p => p[1]);
+            const exempt = (x, z) => { for (let q = 0; q < ax.length; q++) { const u = x - ax[q], w = z - az[q]; if (u * u + w * w <= reach2) { return true; } } return false; };
             walls.push (loft (rounded.map (r => SeamOrder (r.points, centre)), centre, 'Outer skirt', 'skirt', false, 0, exempt));
         } else if (cornered) {
             const stacks = corners[0].map ((_, side) => skirt.map ((o, k) => {
