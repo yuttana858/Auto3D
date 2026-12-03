@@ -11856,7 +11856,7 @@
       "id": "pulp.configure",
       "title": "Configure molded pulp draft",
       "category": "Molded Pulp",
-      "description": "Validate and update the pulp draft in canonical mm. edgeRadiusMm (default 6.35 = 0.25 in) rounds pocket floors, rims and the skirt top of the smooth tray (display and smooth STEP); cornerRadiusMm (default 6.35) rounds the plan corners of the sheet and the tray skirt. The knowledge base asks for edges of 3 mm or more and corners of 6 mm or more in pockets deeper than 30 mm (checks MP-RD1/RD2); rims narrower than the plateau allows are reported (MP-RD4). Changing pulpType resets thickness, draft and colour to that type unless set in the same call. extraLengthMm/extraWidthMm grow the sheet beyond the exact product footprint (split evenly on both sides). ribs/lugs auto use the knowledge-base rule base (ribDepthMm/ribWidthMm null = automatic; lugStandoffMm 1–3 mm typical). clamshell top-bottom, side-x or side-z forms two shells meeting at partingFraction of the product extent, with an optional hinge. detail draft/standard/fine/ultra sets the mesh resolution (fine/ultra are refined in a worker). live true also updates the current sheet or tray in the viewer, like typing in the panel; otherwise the scene is unchanged until Generate sheet or Form tray.",
+      "description": "Validate and update the pulp draft in canonical mm. autoExtra (default false) raises additional length/width to at least the material that rounds the outer rims in full (the overall size grows); off keeps the requested size and narrow outer land keeps sharper rims (check MP-RD6). edgeRadiusMm (default 6.35 = 0.25 in) rounds pocket floors, rims and the skirt top of the smooth tray (display and smooth STEP); cornerRadiusMm (default 6.35) rounds the plan corners of the sheet and the tray skirt. The knowledge base asks for edges of 3 mm or more and corners of 6 mm or more in pockets deeper than 30 mm (checks MP-RD1/RD2); rims narrower than the plateau allows are reported (MP-RD4). Changing pulpType resets thickness, draft and colour to that type unless set in the same call. extraLengthMm/extraWidthMm grow the sheet beyond the exact product footprint (split evenly on both sides). ribs/lugs auto use the knowledge-base rule base (ribDepthMm/ribWidthMm null = automatic; lugStandoffMm 1–3 mm typical). clamshell top-bottom, side-x or side-z forms two shells meeting at partingFraction of the product extent, with an optional hinge. detail draft/standard/fine/ultra sets the mesh resolution (fine/ultra are refined in a worker). live true also updates the current sheet or tray in the viewer, like typing in the panel; otherwise the scene is unchanged until Generate sheet or Form tray.",
       "mutates": true,
       "inputSchema": {
         "type": "object",
@@ -11986,6 +11986,9 @@
             "type": "boolean"
           },
           "skirtWall": {
+            "type": "boolean"
+          },
+          "autoExtra": {
             "type": "boolean"
           },
           "edgeRadiusMm": {
