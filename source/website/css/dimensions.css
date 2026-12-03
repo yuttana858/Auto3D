@@ -9,3 +9,6 @@
 .dimension_layer summary::before { content: '▸'; }
 .dimension_layer[open] summary::before { content: '▾'; }
 .dimension_layer summary > span { flex: 1; }
+.callout_overlay { z-index: 5; }
+.callout_layer_item .callout_layer_text { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.callout_layer_item[data-severity="warning"] .callout_layer_text { color: #e0a100; }

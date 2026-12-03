@@ -111,6 +111,20 @@ try {
         for (const o of products) { await call ('object.visibility', { objectId : o.id, visible : true }); }
     };
     await mkdir ('work/molded-pulp-review', { recursive : true }); await shot ('fine-ribs-lugs', true);
+    // Review callouts: one warning arrow per located check point on the tray, listed under Layers and deletable with Undo.
+    const pulpId = fine.pulpObjectId, located = fine.result.checks.filter (c => ['note', 'warning'].includes (c.severity) && c.at?.length).reduce ((n, c) => n + c.at.length, 0);
+    const review = () => call ('callout.inspect').then (r => r.callouts.filter (c => c.source === 'review' && c.objectId === pulpId));
+    const arrows = await review (); assert.equal (arrows.length, Math.min (100, located), 'a review callout for each located check point');
+    console.log ('Review callouts on the fine tray: ' + arrows.length + ' (' + [...new Set (arrows.map (c => c.checkId))].join (', ') + ')');
+    if (arrows.length) {
+        await page.waitForTimeout (300); await page.screenshot ({ path : 'work/molded-pulp-review/fine-callouts.png' });
+        assert.ok (await page.locator ('.callout_overlay [data-callout-id]').count () > 0, 'callout arrows are drawn over the model');
+        const layer = page.locator ('.callout_layer'); assert.equal (await layer.isHidden (), false); await layer.locator ('summary').click ();
+        await layer.getByRole ('button', { name : 'Delete callout ' + arrows[0].id, exact : true }).click (); assert.equal ((await review ()).length, arrows.length - 1, 'the user can delete a review callout');
+        await call ('history.undo'); assert.equal ((await review ()).length, arrows.length);
+    }
+    assert.equal ((await call ('callout.tool', { active : true })).active, true); assert.equal (await page.getByRole ('button', { name : 'Callouts · click the model to pin a note', exact : true }).getAttribute ('aria-pressed'), 'true');
+    await page.keyboard.press ('Escape'); assert.equal ((await call ('callout.inspect')).active, false);
 
     // Clamshells: top and bottom with a hinge, then side to side.
     await call ('pulp.configure', { clamshell : 'top-bottom', detail : 'standard' }); const clam = await call ('pulp.tray.form');

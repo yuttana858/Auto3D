@@ -82,6 +82,7 @@ export class NavigatorMeshesPanel extends NavigatorPanel
         InsertDomElementBefore (this.buttonsDiv, this.treeDiv);
 
         this.dimensionsLayerDiv = AddDiv (this.panelDiv, 'ov_dimensions_layer'); InsertDomElementBefore (this.dimensionsLayerDiv, this.treeDiv);
+        this.calloutsLayerDiv = AddDiv (this.panelDiv, 'ov_callouts_layer'); InsertDomElementBefore (this.calloutsLayerDiv, this.treeDiv);
         this.popupDiv = AddDiv (this.panelDiv, 'ov_navigator_info_panel');
         this.materialsButton = new NavigatorMaterialsPopupButton (this.popupDiv);
     }
@@ -105,7 +106,7 @@ export class NavigatorMeshesPanel extends NavigatorPanel
         }
         let popupHeight = GetDomElementOuterHeight (this.popupDiv);
         let height = this.parentDiv.offsetHeight;
-        SetDomElementHeight (this.treeDiv, height - titleHeight - buttonsHeight - popupHeight - this.dimensionsLayerDiv.offsetHeight);
+        SetDomElementHeight (this.treeDiv, height - titleHeight - buttonsHeight - popupHeight - this.dimensionsLayerDiv.offsetHeight - this.calloutsLayerDiv.offsetHeight);
     }
 
     Clear ()

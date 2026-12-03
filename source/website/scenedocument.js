@@ -54,7 +54,7 @@ export class SceneDocument
     constructor ()
     {
         this.model = new Model ();
-        this.objects = []; this.packaging = null; this.dimensions = []; this.dimensionsVisible = true;
+        this.objects = []; this.packaging = null; this.dimensions = []; this.dimensionsVisible = true; this.callouts = []; this.calloutsVisible = true;
         this.name = 'Untitled session';
     }
 

@@ -177,14 +177,20 @@ export class MoldedPulpWorkspace
         this.pulpId = object.id;
         // The plan behind the object on screen: STEP and GLB export use exactly this geometry.
         this.output = { object, plan, stage, draft : { ...draft } };
+        // Review callouts: warning arrows at located checks, replaced on every rebuild and undone with the forming step.
+        const callouts = this.panel.website?.callouts, factor = this.UnitFactor (), calloutsBefore = target.callouts || [];
+        const calloutsAfter = callouts ? callouts.ReviewList (object.id, stage === 'tray' ? plan.checks : [], factor) : calloutsBefore;
+        const showCallouts = list => { target.callouts = list; callouts?.Draw (this.panel.website.viewer.camera); };
+        showCallouts (calloutsAfter);
         const top = editor.history.undo.at (-1), merging = into || (live && this.liveEntry && top === this.liveEntry.entry && this.liveEntry.record.after === source ? this.liveEntry : null);
-        if (merging) { merging.record.after = object; merging.time = Date.now (); merging.plan = plan; return merging; }
-        const record = { before : source, after : object, index };
+        if (merging) { merging.record.calloutsAfter = calloutsAfter; merging.record.after = object; merging.time = Date.now (); merging.plan = plan; return merging; }
+        const record = { before : source, after : object, index, calloutsBefore, calloutsAfter };
         const apply = async forward => {
             if (editor.document !== target) { throw new Error ('This pulp object belongs to another session.'); }
             const out = forward ? record.before : record.after, into2 = forward ? record.after : record.before;
             if (out && target.objects.includes (out)) { target.Remove (out); }
             if (into2) { target.Restore (into2, record.index); }
+            showCallouts (forward ? record.calloutsAfter : record.calloutsBefore);
             this.pulpId = into2?.id || null; this.liveEntry = null; this.token++; this.jobs.Cancel (); this.refining = null;
             editor.selected = into2 || (previous && target.objects.includes (previous) ? previous : null);
             await editor.Render (); this.panel.Refresh ();

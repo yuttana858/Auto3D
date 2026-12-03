@@ -5301,6 +5301,203 @@
       }
     },
     {
+      "id": "callout.tool",
+      "title": "Callout tool",
+      "category": "Callouts",
+      "description": "Activate click-to-pin callouts or close the tool. Existing callouts stay visible.",
+      "mutates": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "active"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "active": true
+      }
+    },
+    {
+      "id": "callout.inspect",
+      "title": "Inspect callouts",
+      "category": "Callouts",
+      "description": "List callouts with object id, anchor point in object model units, text, severity, source (user or review; review callouts come from design checks and are replaced when the part is rebuilt) and layer visibility.",
+      "mutates": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "example": {}
+    },
+    {
+      "id": "callout.add",
+      "title": "Add callout",
+      "category": "Callouts",
+      "description": "Pin an arrow note to a point on an object. The point is in the object's own model units; the label offset is in screen pixels. Undo supported.",
+      "mutates": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "objectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "point": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number",
+              "minimum": -1000000000,
+              "maximum": 1000000000
+            }
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "note",
+              "warning"
+            ]
+          },
+          "offset": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": -2000,
+              "maximum": 2000
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "required": [
+          "objectId",
+          "point",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "objectId": "object-id",
+        "point": [
+          0,
+          10,
+          0
+        ],
+        "text": "Check this edge",
+        "severity": "note"
+      }
+    },
+    {
+      "id": "callout.update",
+      "title": "Edit callout",
+      "category": "Callouts",
+      "description": "Change a callout's text, severity, label offset or visibility. Undo supported.",
+      "mutates": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "note",
+              "warning"
+            ]
+          },
+          "visible": {
+            "type": "boolean"
+          },
+          "offset": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": -2000,
+              "maximum": 2000
+            },
+            "minItems": 2,
+            "maxItems": 2
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "callout-id",
+        "text": "Rib too narrow"
+      }
+    },
+    {
+      "id": "callout.delete",
+      "title": "Delete callout",
+      "category": "Callouts",
+      "description": "Remove a user or review callout with one Undo step. Review callouts return when the part is rebuilt if the check still applies.",
+      "mutates": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "id": "callout-id"
+      }
+    },
+    {
+      "id": "callout.layer.visible",
+      "title": "Callouts layer visibility",
+      "category": "Callouts",
+      "description": "Show or hide the Callouts layer under Layers. Undo supported.",
+      "mutates": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "visible": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "visible"
+        ],
+        "additionalProperties": false
+      },
+      "example": {
+        "visible": false
+      }
+    },
+    {
       "id": "view.focus",
       "title": "Focus object",
       "category": "View",

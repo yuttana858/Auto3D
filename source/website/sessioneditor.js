@@ -64,6 +64,7 @@ const Icons = {
     'molded-pulp' : '<path d="M2 16h4l2-6h3l2 6h2l2-6h3l2 6h2M2 19h22"/>',
     animation : '<rect x="2" y="5" width="16" height="14" rx="2"/><path d="m18 10 6-3v10l-6-3M7 9.5v5l4.5-2.5Z"/>',
     packaging : '<path d="M3 4h18v16H3Z M8 4v16 M16 4v16 M3 10h18"/>',
+    callout : '<path d="M3 3h14v8H3Z M7 11l-1 4 5-4M17 15l5 5M19 20h3v-3"/>',
     dimension : '<path d="M4 3v18M20 3v18M4 12h16M8 8l-4 4 4 4m8-8 4 4-4 4"/>',
     'box-select' : '<rect x="3" y="3" width="18" height="18" rx="1" stroke-dasharray="3 3"/><path d="m12 10 9 7-5 1-2 4Z"/>',
     group : '<rect x="2" y="2" width="22" height="20" rx="2" stroke-dasharray="3 2"/><rect x="6" y="6" width="8" height="8"/><rect x="12" y="10" width="8" height="8"/>',
@@ -113,7 +114,7 @@ export class SessionEditor
             if (!active && panControlsEnabled !== null) { this.controls.enabled = panControlsEnabled; panControlsEnabled = null; }
         };
         const render = viewer.onRender;
-        viewer.SetRenderHandler ((camera) => { if (render) { render (camera); } if (this.controls.camera !== camera) { this.controls.camera = camera; } this.website.dimensions?.Draw (camera); });
+        viewer.SetRenderHandler ((camera) => { if (render) { render (camera); } if (this.controls.camera !== camera) { this.controls.camera = camera; } this.website.dimensions?.Draw (camera); this.website.callouts?.Draw (camera); });
         this.controls.addEventListener ('change', () => this.RequestInteractionRender ());
         this.controls.addEventListener ('dragging-changed', (event) => {
             viewer.navigation.enabled = !event.value; viewer.navigation.clickDetector.Cancel ();
@@ -248,7 +249,7 @@ export class SessionEditor
     ModelTools ()
     {
         const toggle = (id, open) => () => this.website.modulePanels ? this.website.modulePanels.Toggle (id, open) : open ();
-        return [['ai', 'AI Generative', toggle ('ai', () => this.website.aiWorkspace?.Open ())], ['packaging', 'Packaging design', toggle ('packaging', () => this.website.packagingPanel?.Open ())], ['primary-products', 'Primary Products', toggle ('primary-products', () => this.website.primaryProductsPanel?.Open ())], ['molded-pulp', 'Molded Pulp', toggle ('molded-pulp', () => this.website.moldedPulpPanel?.Open ())], ['3dstudio', '3Dstudio · primitive modeling', toggle ('3dstudio', () => this.website.studioPanel?.Open ())], ['animation', 'Animation and video', toggle ('animation', () => this.website.animationPanel?.Open ())], ['select', 'Select (V)', () => this.SetMode ('select')], ['box-select', 'Rectangle select (B)', () => this.rectangleSelection.SetActive (!this.rectangleSelection.active)], ['move', 'Move (W)', () => this.SetMode ('translate')], ['rotate', 'Rotate (E)', () => this.SetMode ('rotate')], ['scale', 'Scale (R)', () => this.SetMode ('scale')], ['dimension', 'Dimensions · drag an edge', () => this.website.dimensions.SetActive (!this.website.dimensions.active)], ['duplicate', 'Duplicate object (Ctrl+D)', () => this.Duplicate ()], ['group', 'Group (Ctrl+G)', () => this.GroupObjects ()], ['ungroup', 'Ungroup (Ctrl+Shift+G)', () => this.UngroupObjects ()], ['array', 'Array selected object', () => this.ArrayDialog ()], ['ungroup-array', 'Ungroup array', () => this.UngroupArray ()], ['floor', 'Drop selected object to floor', () => this.DropToFloor ()], ['visible', 'Hide or show object (H)', () => this.ToggleVisibility ()], ['remove', 'Delete object', () => this.Delete ()], ['focus', 'Focus object (F)', () => this.Focus ()], ['fit', 'Fit all objects to screen', () => this.FitScene ()], ['update', 'Update selected model', () => this.UpdateModel ()], ['undo', 'Undo object edit (Ctrl+Z)', () => this.Undo ()], ['redo', 'Redo object edit (Ctrl+Shift+Z)', () => this.Redo ()], ['add', 'Add model', () => this.AddModel ()], ['save', 'Save or open session (Ctrl+S)', () => this.library.SaveDialog (true)], ['export', 'Export', () => this.Export ()], ['library', 'Model library', () => this.library.Open ()], ['commands', 'Command bar', () => this.commandBar.SetVisible (!this.commandBar.visible)]];
+        return [['ai', 'AI Generative', toggle ('ai', () => this.website.aiWorkspace?.Open ())], ['packaging', 'Packaging design', toggle ('packaging', () => this.website.packagingPanel?.Open ())], ['primary-products', 'Primary Products', toggle ('primary-products', () => this.website.primaryProductsPanel?.Open ())], ['molded-pulp', 'Molded Pulp', toggle ('molded-pulp', () => this.website.moldedPulpPanel?.Open ())], ['3dstudio', '3Dstudio · primitive modeling', toggle ('3dstudio', () => this.website.studioPanel?.Open ())], ['animation', 'Animation and video', toggle ('animation', () => this.website.animationPanel?.Open ())], ['select', 'Select (V)', () => this.SetMode ('select')], ['box-select', 'Rectangle select (B)', () => this.rectangleSelection.SetActive (!this.rectangleSelection.active)], ['move', 'Move (W)', () => this.SetMode ('translate')], ['rotate', 'Rotate (E)', () => this.SetMode ('rotate')], ['scale', 'Scale (R)', () => this.SetMode ('scale')], ['dimension', 'Dimensions · drag an edge', () => this.website.dimensions.SetActive (!this.website.dimensions.active)], ['callout', 'Callouts · click the model to pin a note', () => this.website.callouts.SetActive (!this.website.callouts.active)], ['duplicate', 'Duplicate object (Ctrl+D)', () => this.Duplicate ()], ['group', 'Group (Ctrl+G)', () => this.GroupObjects ()], ['ungroup', 'Ungroup (Ctrl+Shift+G)', () => this.UngroupObjects ()], ['array', 'Array selected object', () => this.ArrayDialog ()], ['ungroup-array', 'Ungroup array', () => this.UngroupArray ()], ['floor', 'Drop selected object to floor', () => this.DropToFloor ()], ['visible', 'Hide or show object (H)', () => this.ToggleVisibility ()], ['remove', 'Delete object', () => this.Delete ()], ['focus', 'Focus object (F)', () => this.Focus ()], ['fit', 'Fit all objects to screen', () => this.FitScene ()], ['update', 'Update selected model', () => this.UpdateModel ()], ['undo', 'Undo object edit (Ctrl+Z)', () => this.Undo ()], ['redo', 'Redo object edit (Ctrl+Shift+Z)', () => this.Redo ()], ['add', 'Add model', () => this.AddModel ()], ['save', 'Save or open session (Ctrl+S)', () => this.library.SaveDialog (true)], ['export', 'Export', () => this.Export ()], ['library', 'Model library', () => this.library.Open ()], ['commands', 'Command bar', () => this.commandBar.SetVisible (!this.commandBar.visible)]];
     }
 
     ToolDisabled (key)
@@ -645,7 +646,7 @@ export class SessionEditor
         apply ('after'); this.history.Push ({ undo : () => apply ('before'), redo : () => apply ('after') }); return { objectIds : objects.map ((object) => object.id) };
     }
 
-    SetMode (mode) { if (this.website.dimensions?.active) { this.website.dimensions.SetActive (false); } if (this.rectangleSelection?.active) { this.rectangleSelection.SetActive (false); } if (this.readOnly && mode !== 'select') { return; } this.SetRotationAxisOverride (null); this.mode = mode; this.Select (this.selected, false, true); }
+    SetMode (mode) { if (this.website.dimensions?.active) { this.website.dimensions.SetActive (false); } if (this.website.callouts?.active) { this.website.callouts.SetActive (false); } if (this.rectangleSelection?.active) { this.rectangleSelection.SetActive (false); } if (this.readOnly && mode !== 'select') { return; } this.SetRotationAxisOverride (null); this.mode = mode; this.Select (this.selected, false, true); }
     SetRotationAxisOverride (axis)
     {
         if (axis !== null && !['X', 'Y', 'Z'].includes (axis)) { throw new Error ('Choose X, Y or Z.'); }
@@ -764,10 +765,10 @@ export class SessionEditor
     RefreshButtons ()
     {
         if (this.rectangleSelection?.active) {
-            if (this.website.dimensions?.active || this.facing?.active || this.website.measureTool?.IsActive?.()) { this.rectangleSelection.SetActive (false); }
+            if (this.website.dimensions?.active || this.website.callouts?.active || this.facing?.active || this.website.measureTool?.IsActive?.()) { this.rectangleSelection.SetActive (false); }
             else if (this.busy && this.rectangleSelection.drag) { this.rectangleSelection.Cancel (); }
         }
-        this.website?.dimensions?.Draw (this.website.viewer.camera);
+        this.website?.dimensions?.Draw (this.website.viewer.camera); this.website?.callouts?.Draw (this.website.viewer.camera);
         this.website?.primaryProductsPanel?.RefreshAvailability (); this.website?.moldedPulpPanel?.RefreshAvailability (); this.website?.studioPanel?.RefreshAvailability (); this.website?.animationPanel?.Refresh ();
         this.processing?.Sync (this.busy && !this.packaging?.foldOperation && !this.packaging?.dimensionUpdating && this.arrayOperation?.stage !== 'revealing' && !this.website?.rendering?.running); this.commandBar?.SetBusy (this.busy);
         this.website?.packagingPanel?.fefcoPanel?.SetDisabled ();
@@ -775,6 +776,7 @@ export class SessionEditor
         for (const [key, button] of this.buttons) {
             button.disabled = this.ToolDisabled (key) || button.hasAttribute?.('aria-busy') === true;
             if (key === 'box-select') { button.setAttribute ('aria-pressed', String (this.rectangleSelection?.active === true)); }
+            if (key === 'callout') { button.setAttribute ('aria-pressed', String (this.website.callouts?.active === true)); }
             if (key === 'dimension') { button.setAttribute ('aria-pressed', String (this.website.dimensions?.active === true)); }
             if (['select', 'move', 'rotate', 'scale'].includes (key)) { button.setAttribute ('aria-pressed', String ((key === 'move' ? 'translate' : key) === this.mode && !(key === 'select' && this.rectangleSelection?.active))); }
         }
