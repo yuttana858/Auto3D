@@ -9,12 +9,14 @@ import packageMetadata from '../package.json';
 
 export async function HandleMcp (request, service, actor)
 {
-    try { await service.Assert (actor); }
+    let registration;
+    try { registration = await service.Assert (actor); }
     catch (error) {
         // Expired or revoked registrations are authorization failures, not outages.
         if (ErrorCode (error) === 'revoked') { return new Response (JSON.stringify ({ error : 'invalid_token', error_description : 'Agent access was revoked or expired. Authorize again.' }), { status : 401, headers : { 'Content-Type' : 'application/json', 'Cache-Control' : 'no-store', 'WWW-Authenticate' : 'Bearer error="invalid_token"' } }); }
         throw error;
     }
+    actor = { ...actor, scope : actor.scope.filter (scope => !registration.scopes || registration.scopes.includes (scope)) };
     const tools = [
         { name : 'auto3d.sessions.list', description : 'List this account’s connected browser windows and sessions.', inputSchema : { type : 'object', properties : {}, additionalProperties : false }, annotations : { readOnlyHint : true } },
         { name : 'auto3d.sessions.select', description : 'Pair with an active session explicitly chosen by the user. Only windows that allow agent selection in Agent access can be selected; otherwise use auto3d.sessions.pair_code. Does not edit the scene.', inputSchema : { type : 'object', properties : { connectionId : { type : 'string' }, sessionId : { type : 'string' } }, required : ['connectionId', 'sessionId'], additionalProperties : false }, annotations : { readOnlyHint : false, destructiveHint : false, idempotentHint : false } },
@@ -22,8 +24,15 @@ export async function HandleMcp (request, service, actor)
         ...service.Tools (actor).map (tool => ({ name : tool.id, title : tool.title, description : tool.description, inputSchema : tool.inputSchema, annotations : { readOnlyHint : !tool.mutates, ...(tool.id === 'auto3d.commands.invoke' ? { destructiveHint : true, idempotentHint : false } : {}) } }))
     ];
     let stepUp = null;
-    const server = new Server ({ name : 'Auto3D', version : await DiscoveryVersion (packageMetadata.version, { tools, catalog : service.tools }) }, { capabilities : { tools : {} } });
-    server.setRequestHandler (ListToolsRequestSchema, async () => { await service.Assert (actor); return { tools }; });
+    const version = await DiscoveryVersion (packageMetadata.version, { tools, catalog : service.tools });
+    const server = new Server ({ name : 'Auto3D', version }, { capabilities : { tools : {} } });
+    server.setRequestHandler (ListToolsRequestSchema, async () => {
+        await service.Assert (actor);
+        try {
+            await service.broker.RecordDiscovery ({ accountId : actor.userId, id : actor.props.registrationId, version, scopes : actor.scope, tools : tools.map (tool => tool.name) });
+        } catch { /* Preserve discovery if its diagnostic record is unavailable. */ }
+        return { tools };
+    });
     server.setRequestHandler (CallToolRequestSchema, async ({ params }) => {
         try {
             const result = await service.Call (actor, params.name, params.arguments || {});

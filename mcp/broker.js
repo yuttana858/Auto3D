@@ -27,6 +27,7 @@ export class Auto3DAgentBroker extends DurableObject
     HeadlessProjectDelete (input) { return this.core.HeadlessProjectDelete (input); }
     Register (input) { return this.core.registrations.Create (input); }
     Registrations (accountId) { return this.core.registrations.List (accountId); }
+    RecordDiscovery (input) { return this.core.registrations.RecordDiscovery (input); }
     AssertRegistration (input) { return this.core.registrations.Assert (input); }
     RevokeRegistration (input) { return this.core.Revoke (input); }
     DisableAgents (input) { return this.core.DisableAgents (input); }

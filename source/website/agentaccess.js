@@ -301,17 +301,34 @@ export class AgentAccess
         const disconnect = document.createElement ('button'); disconnect.textContent = 'Disconnect'; disconnect.onclick = () => { this.Stop (); status.textContent = this.status; };
         const list = document.createElement ('div');
         const refresh = async () => {
-            const result = await this.Request ('registrations'); list.replaceChildren ();
+            const result = await this.Request ('registrations');
+            const expanded = new Set ([...list.querySelectorAll ('details[open]')].map (entry => entry.dataset.registration));
+            list.replaceChildren ();
             // Only active connections are listed; revoked and expired ones cannot be used again.
             const active = result.registrations.filter (record => record.revokedAt === null && record.expiresAt > Date.now ());
             if (!active.length) { const empty = document.createElement ('p'); empty.textContent = 'No active connections.'; list.appendChild (empty); }
             for (const record of active) {
                 const full = ConnectionScopes.every (scope => record.scopes?.includes (scope));
                 const row = document.createElement ('p'); row.textContent = record.name + (full ? ' · Full access' : ' · Reconnect this agent to enable all tools and screenshots');
-                { const revoke = document.createElement ('button'); revoke.textContent = 'Revoke'; revoke.onclick = () => { this.Request ('registrations', { action : 'revoke', id : record.id }).then (refresh).catch (error => { status.textContent = error.message; }); }; row.appendChild (revoke); } list.appendChild (row);
+                const revoke = document.createElement ('button'); revoke.textContent = 'Revoke'; revoke.onclick = () => { this.Request ('registrations', { action : 'revoke', id : record.id }).then (refresh).catch (error => { status.textContent = error.message; }); };
+                row.appendChild (revoke); list.appendChild (row);
+                const details = document.createElement ('details'); details.dataset.registration = record.id; details.open = expanded.has (record.id);
+                const summary = document.createElement ('summary'); summary.textContent = 'Connection report'; details.appendChild (summary);
+                const report = record.discovery;
+                const grant = document.createElement ('p'); grant.textContent = 'Saved OAuth scopes · ' + (record.scopes || []).join (', '); details.appendChild (grant);
+                if (report) {
+                    const observed = document.createElement ('p'); observed.textContent = 'Last advertised by Auto3D ' + report.version + ' · ' + new Date (report.advertisedAt).toLocaleString ();
+                    const scopes = document.createElement ('p'); scopes.textContent = 'Effective OAuth scopes · ' + report.scopes.join (', ');
+                    const names = document.createElement ('pre'); names.textContent = report.tools.join ('\n');
+                    details.append (observed, scopes, names);
+                } else {
+                    const pending = document.createElement ('p'); pending.textContent = 'No tool discovery recorded for this registration yet.'; details.appendChild (pending);
+                }
+                list.appendChild (details);
             }
         };
-        form.append (access, connect, disconnect, status, this.CodeControls (), list); dialog.appendChild (form); await refresh (); return { opened : true };
+        const refreshReport = document.createElement ('button'); refreshReport.type = 'button'; refreshReport.textContent = 'Refresh connection reports'; refreshReport.onclick = () => refresh ().catch (error => { status.textContent = error.message; });
+        form.append (access, connect, disconnect, status, this.CodeControls (), refreshReport, list); dialog.appendChild (form); await refresh (); return { opened : true };
     }
     async OpenAdmin ()
     {
