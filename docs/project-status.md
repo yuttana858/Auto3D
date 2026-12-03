@@ -1,5 +1,25 @@
 # Auto3D development log and handoff
 
+## Formed-tray rounding, combined cavities, review callouts and product GLB — after 1.0.0 (unreleased, branch `claude/mp-solid-tray`)
+
+Not yet versioned. Molded Pulp:
+- Every formed tray is rounded with the edge radius.
+- Denest lugs end in a ledge below the rim.
+- Merged-pocket trays have a clean finish.
+- Auto-adjust length × width (`autoExtra`) raises the sheet for full outer rims.
+- Review checks carry locations on the part.
+- Pockets closer than 8 mm act as one combined cavity, with divider ribs between products (`RIB-CAVITY`, MP-R3).
+
+Host:
+- Callout tool in the tool strip and a Callouts layer under Layers; formed trays get automatic review arrows (`callout.*`).
+
+Primary Products:
+- Product GLB with each label zone as a named mesh and material (`primary.export.glb`), cut exactly like the STEP label faces.
+
+See the after-1.0.0 section of [molded-pulp-nurbs.md](molded-pulp-nurbs.md). Validation:
+- Unit suite: 1323 passing.
+- Browser: molded-pulp, molded-pulp-export, dimensions, packaging-fold-dimensions and primary-realism pass.
+
 ## Smooth molded pulp, real-world cans, label dielines and product CAD — Auto3D 1.0.0 candidate
 
 3Dstudio 0.1.0 / Packaging 1.18.0 / Primary Products 0.19.0 / Molded Pulp 0.4.0, based on main `37ad94f` (0.99.0, merged #173). Draft [PR #174](https://github.com/yuttana858/Auto3D/pull/174) with #175 merged in; first prepared as 0.98.0 / 0.99.0, renumbered because #173 used those. Formed trays are displayed and exported from a smooth NURBS product surface (lofted walls, rounded skirt, fitted domed/recessed floors, tangent fillets) with live edge/corner radius settings (default 0.25 in) and knowledge-base radius checks; flat sheets have rounded corners and an exact STEP solid. Cans follow real construction (`CanProfile`). Label dielines (SVG/DXF), artwork bleed, and exact can STEP solids with label zones as named, coloured faces (`primary.export.step`). Round bottles are the next product family for exact CAD. See [release-1000.md](release-1000.md).

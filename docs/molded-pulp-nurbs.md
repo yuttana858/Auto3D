@@ -273,6 +273,25 @@ Design limits:
 - A rim radius must exceed the pulp thickness, because it shrinks by the thickness on the tool side.
 - Each plateau strip must hold two rim fillets. With the default 20 mm extra material, T1 has only 3.5 mm of plateau between the corner pockets and the skirt, so 3 mm pulp with rounded rims needs more extra material.
 
+#### Formed rounding, combined cavities and review callouts (after 1.0.0)
+
+- **Every tray is rounded.** `RoundEdges` (field.js) rolls a ball of the edge radius over the formed heightfield (open, then close, on a working grid). Narrow land takes the largest radius it holds, down to the knowledge-base minimum; outer land (strips next to the skirt) keeps its height so the requested size holds. MP-RD5 and MP-RD6 report where radii come out smaller. With **Auto-adjust length × width** (`autoExtra`), the sheet grows by `RimExtraMm` so outer rims hold the full radius.
+- **Denest lugs** push the wall out by the stand-off and end in a smooth ledge below the rim radius (`ApplyLugs`, rim + 2 mm).
+- **Combined cavities.** Pockets separated by land under the 8 mm minimum ("features ≥ 8 mm apart") act as one cavity (`PocketMetrics` `joinMm`, `cavities`, `joins`). The rule base sees cavities (`POCKET-COMBINE` trace). The thin land is lowered to a smooth rounded divider, never above the formed surface. MP-R2 becomes a note with one arrow per combined cavity, and MP-R1 measures only land between separate cavities.
+- **Divider ribs (`RIB-CAVITY`).** In a combined cavity, the land between products keeps a U rib up to the rib depth (KB: 3–15 mm, about 30% of depth) wherever its crest holds two minimum radii (6 mm). Wide land, such as the posts where four round products meet, stays full height as load posts. With ribs off the land is lowered away. MP-R3 warns, with arrows, where products are too close for any rib (about the crest plus twice the clearance).
+- **Merged-pocket finish.** When rounding joins pockets, the rounded review mesh is shown instead of the smooth loft (`smoothDisplayReason`). It is shaded from a blurred surface, with radius levels blended and changes mapped back as a B-spline.
+- **Check locations and callouts.** Checks carry `at` points (component-frame mm on the review surface). After forming, the host places a warning or note callout at each one (Callouts layer, `callout.*` commands). Callouts are replaced on every rebuild inside the same Undo step; the user can delete them.
+
+Measured on 66 mm cans at 35 mm depth (Type 2, 0.25 in radius):
+
+| Gap between products | Result |
+| --- | --- |
+| 20 mm | 6 pockets, smooth display |
+| 10 mm | 1 combined cavity, dividers about 14 mm high, about 2% less fibre than full-height land |
+| 6 mm or less | 1 cavity (forming merges it), no divider; MP-R3 at each neighbouring pair |
+
+Two boxes 10 mm apart get a 9 mm divider rib along the seam; at 4 mm apart, MP-R3 warns instead.
+
 ## Phase 3: Cloud 3D Studio
 
 Cloud 3D Studio already runs OpenCASCADE for CAD conversion, using the private, owned, expiring `conversion.*` job pattern. It can take the heavy and authoritative steps:
