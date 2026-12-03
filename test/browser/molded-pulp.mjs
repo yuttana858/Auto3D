@@ -68,9 +68,15 @@ try {
     assert.equal ((await call ('scene.inspect')).objects.length, 6, 'undo removes the tray and sheet and keeps the products');
     // Live preview: typing thickness and additional length updates the sheet in the viewer; the burst is one Undo step.
     await call ('object.select', { objectId : can.objectId }); await call ('pulp.sense'); await call ('pulp.configure', { pulpType : 'type2', extraLengthMm : 40, extraWidthMm : 40 });
-    const liveSheet = await call ('pulp.sheet.generate'), undoBefore = await page.evaluate (() => window.Auto3D.execute ('scene.inspect').then (() => document.querySelectorAll ('*').length >= 0));
+    // Orbit away from the default view; a live rebuild keeps the user's camera.
+    const canvasBox = await page.locator ('canvas').first ().boundingBox (), cx = canvasBox.x + canvasBox.width / 2, cy = canvasBox.y + canvasBox.height / 2;
+    await page.mouse.move (cx, cy); await page.mouse.down ({ button : 'right' }); await page.mouse.move (cx + 120, cy + 40, { steps : 8 }); await page.mouse.up ({ button : 'right' }); await page.waitForTimeout (300);
+    const viewBefore = await call ('camera.current.inspect');
+    const keptView = async step => { const viewAfter = await call ('camera.current.inspect'); for (const key of ['eye', 'center', 'up']) { const was = Object.values (viewBefore[key]), now = Object.values (viewAfter[key]); now.forEach ((v, i) => assert.ok (Math.abs (v - was[i]) < 1e-6, step + ' keeps the camera ' + key + ': ' + JSON.stringify ({ viewBefore, viewAfter }))); } };
+    const liveSheet = await call ('pulp.sheet.generate'); await keptView ('Generating the sheet'); const undoBefore = await page.evaluate (() => window.Auto3D.execute ('scene.inspect').then (() => document.querySelectorAll ('*').length >= 0));
     const thickness = panel.getByRole ('spinbutton', { name : 'Pulp thickness', exact : true }), extraLength = panel.getByRole ('spinbutton', { name : 'Additional length', exact : true });
     await thickness.fill ('4'); await until ('pulp.inspect', r => r.result?.metrics?.thicknessMm === 4 && !r.generating && !r.livePending);
+    await keptView ('A live thickness rebuild');
     await extraLength.fill ('80'); const grown = await until ('pulp.inspect', r => Math.abs ((r.result?.metrics?.lengthMm || 0) - (sensed.footprint.lengthMm + 80)) < 0.11 && !r.generating && !r.livePending);
     assert.equal (grown.pulpObjectId, liveSheet.objectId, 'live edits update the same sheet object');
     const sizeX = async () => (await call ('scene.inspect')).objects.find (o => o.id === liveSheet.objectId);

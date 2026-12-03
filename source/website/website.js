@@ -358,7 +358,8 @@ export class Website
         this.sidebar.detailsPanel.modelFormat = GetFileExtension (importResult.mainFile).toUpperCase ();
         this.parameters.fileNameDiv.textContent = importResult.mainFile;
         this.viewer.SetMainObject (threeObject);
-        this.viewer.SetUpVector (Direction.Y, false);
+        // Rebuilds (fit false) keep the user's view; only a fitted load resets the camera direction.
+        if (fit || this.viewer.upVector.direction !== Direction.Y) { this.viewer.SetUpVector (Direction.Y, false); }
         this.sceneEffects?.Refresh ();
         this.navigator.FillTree (importResult);
         if (this.materialPanel) { this.materialPanel.Update (); }
