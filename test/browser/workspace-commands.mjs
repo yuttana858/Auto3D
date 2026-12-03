@@ -26,7 +26,7 @@ try {
     const menuLabels = await page.locator ('.auto3d_context_menu button').allTextContents ();
     /* The vertical strip omits menu-only actions (visibility, delete, add/save/export/library); undo/redo live in the toolbar history group. The context menu keeps every action. */
     const historyLabels = await page.locator ('.session_history_tools button').evaluateAll (nodes => nodes.map (node => node.getAttribute ('aria-label')));
-    assert.deepEqual (historyLabels, ['Undo object edit (Ctrl+Z)', 'Redo object edit (Ctrl+Shift+Z)']);
+    assert.deepEqual (historyLabels, ['Undo last edit (Ctrl+Z)', 'Redo last edit (Ctrl+Shift+Z)']);
     const menuOnlyLabels = ['Hide or show object (H)', 'Delete object', 'Add model', 'Save or open session (Ctrl+S)', 'Export', 'Model library'];
     for (const label of [...historyLabels, ...menuOnlyLabels]) { assert.ok (menuLabels.includes (label), label); }
     assert.deepEqual (menuLabels.filter (label => !menuOnlyLabels.includes (label) && !historyLabels.includes (label)), stripLabels);

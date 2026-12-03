@@ -63,8 +63,9 @@ describe ('Saved Library Add and model groups', () => {
         await assert.rejects (() => Promise.race ([conversion, new Promise ((resolve, reject) => setTimeout (() => reject (new Error ('Conversion stalled')), 200))]), /Invalid saved mesh/);
     });
     it ('keeps selection bounds hidden throughout folding and array preparation/playback', () => {
-        const { editor } = setup (); editor.selectionBox = { visible : true }; editor.packaging = { foldOperation : {} }; editor.UpdateSelectionBox (); assert.equal (editor.selectionBox.visible, false);
-        editor.packaging.foldOperation = null; editor.arrayOperation = {}; editor.selectionBox.visible = true; editor.UpdateSelectionBox (); assert.equal (editor.selectionBox.visible, false);
+        // The selection outline (which replaced the bounding box) is not drawn while a fold or array plays.
+        const { editor } = setup (); let draws = 0; editor.selectionOutline = { Draw () { draws++; } }; editor.packaging = { foldOperation : {} }; editor.DrawSelectionOutline ();
+        editor.packaging.foldOperation = null; editor.arrayOperation = {}; editor.DrawSelectionOutline (); assert.equal (draws, 0);
     });
     it ('collects stable array/group rows and changes expansion without changing transforms', () => {
         const { editor } = setup (); const copy = editor.document.Instance (editor.selected); editor.document.objects.forEach (o => { o.userData = { _auto3dGroup : 'array', _auto3dGroupName : 'Box array' }; });

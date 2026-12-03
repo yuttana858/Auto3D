@@ -606,13 +606,20 @@ export class SessionEditor
                 result.model.SetUnit (Unit.Meter);
                 result.model.materials.forEach ((material, index) => { material.gltfMaterialIndex = index; });
             }
+            // A scene keeps one unit (its first model's). A model in another known unit (a GLB in metres into a
+            // millimetre scene of generated products, for example) is scaled to keep its real size.
+            const sceneUnit = document.objects.length ? document.model.GetUnit () : null;
             object = document.AddImported (result.model, result.mainFile, result.upVector);
+            const sourceFactor = UnitFactor (object.unit, 'metric'), sceneFactor = sceneUnit === null ? null : UnitFactor (sceneUnit, 'metric');
+            const unitRatio = sourceFactor && sceneFactor ? sourceFactor / sceneFactor : 1;
+            if (unitRatio !== 1) { object.unit = sceneUnit; object.scale = object.scale.map (value => value * unitRatio); document.ApplyTransform (object); }
             if (gltf) {
                 const files = this.website.modelLoaderUI.GetImporter ().GetFileList ().GetFiles ().filter (file => file.content).map (file => ({ name : file.name, buffer : file.content }));
                 object.animationAsset = { main : result.mainFile, files };
             }
             if (target) {
                 Object.assign (object, TransformState (target), { id : target.id, name : target.name, visible : target.visible, userData : { ...(target.userData || {}) }, castShadow : target.castShadow !== false, receiveShadow : target.receiveShadow !== false });
+                if (unitRatio !== 1) { object.scale = object.scale.map (value => value * unitRatio); }
                 document.ApplyTransform (object);
                 document.Remove (target);
                 removedTarget = true;
@@ -1418,7 +1425,7 @@ export class SessionEditor
             this.lastArray = { state : operation.cancelled ? 'cancelled' : 'failed', progress : 0, error : error.message };
             this.Status ('Could not create the array. ' + error.message);
             throw error;
-        } finally { this.arrayOperation = null; this.busy = false; this.RefreshButtons (); this.website.viewer.RequestRender (); }
+        } finally { this.arrayOperation = null; this.busy = false; this.RefreshButtons (); this.website.viewer?.RequestRender?.(); }
     }
 
     ArrayInspect () { const operation = this.arrayOperation; return operation ? { ...(operation.player?.Inspect () || { state : operation.stage, progress : 0 }), stage : operation.stage, placed : operation.placed, total : operation.total, duration : operation.duration, cameraAutoFit : operation.cameraAutoFit, framing : operation.framing || null } : this.lastArray || { state : 'idle', progress : 0 }; }
@@ -1654,11 +1661,13 @@ export class SessionEditor
         const modified = event.ctrlKey || event.metaKey; const key = event.key.toLowerCase ();
         const target = event.target;
         const historyKey = modified && !event.altKey && (key === 'z' || key === 'y');
-        if (this.busy || event.defaultPrevented || event.isComposing || target.isContentEditable || target.closest?.('input, textarea, select, [role="textbox"]')) { return; }
+        // Text entry keeps its own shortcuts: the target itself (matches) or an ancestor (closest) is a text control.
+        const textEntry = target.closest?.('input, textarea, select, [role="textbox"]') || ['input', 'textarea', 'select', '[role="textbox"]'].some (selector => target.matches?.(selector));
+        if (this.busy || event.defaultPrevented || event.isComposing || target.isContentEditable || textEntry) { return; }
         const moduleOverlay = this.website.modulePanels?.overlay;
         if (moduleOverlay?.open) {
             if (!historyKey || !moduleOverlay.contains (target) || target.closest?.('dialog') !== moduleOverlay) { return; }
-        } else if (document.querySelector ('dialog[open]') && !(historyKey && target.closest?.('dialog[data-scene-history][open]'))) { return; }
+        } else if (globalThis.document?.querySelector?.('dialog[open]') && !(historyKey && target.closest?.('dialog[data-scene-history][open]'))) { return; }
         const deletion = key === 'delete' || key === 'backspace';
         if ((deletion && (!this.selected || target.closest?.('dialog, [role="dialog"]'))) || (event.repeat && (historyKey || deletion))) { return; }
         if (!modified && !event.altKey && ['x', 'y', 'z'].includes (key) && this.mode === 'rotate') { this.SetRotationAxisOverride (key.toUpperCase ()); return; }

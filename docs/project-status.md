@@ -1,5 +1,16 @@
 # Auto3D development log and handoff
 
+## Universal 12 oz collar, white top, board artwork, fast collars with progress, import unit fix — Auto3D 1.1.0 / Packaging 1.19.0 / Primary Products 0.19.0 / Molded Pulp 0.4.0 / 3Dstudio 0.1.0 (2026-12-03)
+
+Candidate on `claude/dazzling-faraday-rhti3h`, not deployed.
+- Collars for 12 oz cans use one universal design (`12oz-202`: crease ring Ø 56.7 just outside the Ø 56.4 seam, 16 tabs with tips Ø 50, 1 mm slits), chosen automatically when the rims fit. The tabs fold up along the crease and hook under the seam lips, locking the cans.
+- Paperboard collars have a white top.
+- Flat boards take artwork in the CAD Print section, and it updates the 3D board in one Undo step.
+- Adding a collar is about 20× faster (45.7 s → 2.0 s on the sandbox software renderer). Board appearance uses an edge grid with identical output, and board presentation data is cached across renders. A progress popup shows each step with its measured time, a percentage and a bar.
+- Fix: a GLB added to a scene in another unit keeps its real size (it used to look invisible in millimetre product scenes).
+
+Based on main after 1.0.2. See docs/release-1100.md.
+
 ## Smooth molded pulp, real-world cans, label dielines and product CAD — Auto3D 1.0.0 candidate
 
 3Dstudio 0.1.0 / Packaging 1.18.0 / Primary Products 0.19.0 / Molded Pulp 0.4.0, based on main `37ad94f` (0.99.0, merged #173). Draft [PR #174](https://github.com/yuttana858/Auto3D/pull/174) with #175 merged in; first prepared as 0.98.0 / 0.99.0, renumbered because #173 used those. Formed trays are displayed and exported from a smooth NURBS product surface (lofted walls, rounded skirt, fitted domed/recessed floors, tangent fillets) with live edge/corner radius settings (default 0.25 in) and knowledge-base radius checks; flat sheets have rounded corners and an exact STEP solid. Cans follow real construction (`CanProfile`). Label dielines (SVG/DXF), artwork bleed, and exact can STEP solids with label zones as named, coloured faces (`primary.export.step`). Round bottles are the next product family for exact CAD. See [release-1000.md](release-1000.md).

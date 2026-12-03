@@ -203,7 +203,8 @@ export class SceneHistory
             await command[action] ();
             destination.push (command);
         } catch (error) {
-            source.push (command);
+            // Keep a failed step retryable, once: a command may already have put itself back.
+            if (!source.includes (command) && !destination.includes (command)) { source.push (command); }
             throw error;
         } finally {
             this.replaying = false;
