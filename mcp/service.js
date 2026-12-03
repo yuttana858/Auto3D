@@ -3,6 +3,8 @@ import { AgentError, ConnectionPolicy, ConnectionScopes, ErrorCode, Identifier, 
 
 const CapabilitiesTool = Object.freeze ({ id : 'auto3d.capabilities.inspect', title : 'Inspect agent permissions', description : 'Read effective read, write and screenshot permissions without a connected window. Reports whether this connection needs the unified approval again to enable every tool.', mutates : false, inputSchema : { type : 'object', properties : {}, additionalProperties : false } });
 
+const DirectStudioWrites = Object.freeze (['studio.create', 'studio.node.update']);
+
 const CatalogTools = Object.freeze ([
     { id : 'auto3d.commands.categories', title : 'List command categories', description : 'List command catalog categories and command counts. Requires auto3d.write.', mutates : false, inputSchema : { type : 'object', properties : {}, additionalProperties : false } },
     { id : 'auto3d.commands.list', title : 'Search command catalog', description : 'List command schemas for one category or search query. Results are paginated; requires auto3d.write.', mutates : false, inputSchema : { type : 'object', properties : { category : { type : 'string', maxLength : 80 }, search : { type : 'string', maxLength : 120 }, offset : { type : 'integer', minimum : 0, maximum : 10000 }, limit : { type : 'integer', minimum : 1, maximum : 25 } }, additionalProperties : false } },
@@ -55,7 +57,8 @@ export class PilotService
     {
         const basic = this.tools.filter (tool => ReadTools.includes (tool.id) && (tool.id !== 'capture.image' || actor.scope.includes ('auto3d.capture')));
         const messaging = this.tools.filter (tool => MessagingTools.includes (tool.id));
-        return [CapabilitiesTool, ...(actor.scope.includes ('auto3d.write') ? [...basic, ...messaging, ...FamilyTools, ...HeadlessTools, ...CatalogTools] : [...basic, ...FamilyToolsFor (false), ...HeadlessTools.slice (0, 2), HeadlessTools[3]])];
+        const studioWrites = this.tools.filter (tool => DirectStudioWrites.includes (tool.id));
+        return [CapabilitiesTool, ...(actor.scope.includes ('auto3d.write') ? [...basic, ...studioWrites, ...messaging, ...FamilyTools, ...HeadlessTools, ...CatalogTools] : [...basic, ...FamilyToolsFor (false), ...HeadlessTools.slice (0, 2), HeadlessTools[3]])];
     }
     Categories ()
     {
@@ -159,6 +162,7 @@ export class PilotService
             result = result.result;
         } else {
             if (name === 'capture.image' && !actor.scope.includes ('auto3d.capture')) { throw MissingScopeError ('auto3d.capture', 'Screenshot permission required. Reconnect Auto3D to approve all tools and screenshots together.'); }
+            if (DirectStudioWrites.includes (name)) { RequireWrite (actor); }
             const tool = this.Tools (actor).find (item => item.id === name); if (!tool) { throw AgentError ('unknown_command', 'Tool unavailable for this grant.'); }
             Check (args, tool.inputSchema);
             result = await this.broker.Dispatch ({ accountId : actor.userId, grantId : actor.props.registrationId, requestId, command : name, arguments : args });

@@ -269,8 +269,10 @@ describe ((live ? 'Live administrator MCP' : 'MCP pilot') + ' on the Workers run
         const writer = await grant (userA, 'auto3d.read auto3d.write auto3d.capture offline_access'), response = await rpc (writer.access_token, 'tools/list');
         assert.equal (response.status, 200);
         const tools = (await response.json ()).result.tools;
-        // A compact top-level list: families, catalog tools and a few direct tools, not the full command catalog.
-        assert.ok (tools.length < 30, String (tools.length));
+        // A compact top-level list: families, catalog tools and a few direct tools (messaging and the 3Dstudio
+        // writes added in 1.0.3), not the full command catalog.
+        assert.ok (tools.length < 40, String (tools.length));
+        for (const name of ['studio.create', 'studio.node.update']) { assert.ok (tools.some (tool => tool.name === name), name + ' is a direct 3Dstudio tool'); }
         for (const name of ['messenger.ai.inspect', 'messenger.ai.respond', 'messenger.ai.history']) { assert.ok (tools.some (tool => tool.name === name), name + ' is a direct AI messaging tool'); }
         for (const name of ['auto3d.design', 'auto3d.commands', 'auto3d.capture', 'auto3d.modules', 'auto3d.sessions', 'auto3d.settings']) { assert.ok (tools.some (tool => tool.name === name)); }
         const design = await rpc (writer.access_token, 'tools/call', { name : 'auto3d.design', arguments : {} });

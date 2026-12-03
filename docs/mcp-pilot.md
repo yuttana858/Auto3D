@@ -42,6 +42,10 @@ Tool errors return `code: message` and `structuredContent.error = { code, messag
 
 ### Efficient agent tool workflow
 
+Studio inspection, creation and node editing are also available directly as `studio.inspect`, `studio.create` and `studio.node.update`. Inspection requires read scope. Creation and node changes require write scope. All three use the existing command schemas and paired live window. Other commands stay under Modules → 3Dstudio.
+
+In **Agent access → MCP connections**, expand **Connection report** to see the last server version, effective scopes and tool list Auto3D advertised for that registration. Refresh after the client rediscovers tools. Compare the report with the client’s visible tools. The report appears after the first successful authenticated tool-list request on a build that supports recording it.
+
 The MCP `tools/list` response stays small: it includes the basic tools and session controls, plus three catalog tools for a write-enabled grant. Agents should not request or receive all 306 command definitions at startup:
 
 1. Call `auto3d.commands.categories` to see the available command groups and counts.

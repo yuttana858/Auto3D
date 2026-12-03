@@ -53,6 +53,19 @@ describe ('MCP live-control reliability', () => {
         await assert.rejects (broker.Dispatch ({ accountId : owner, grantId : 'diagnostic-reader', requestId : 'deny-compute', command : 'conversion.diagnose', arguments : { jobId } }), error => PublicError (error).code === 'permission_required');
         await assert.rejects (service.Call (actor, 'conversion.diagnostics', { jobId, sourceUrl : 'https://elsewhere.invalid' }), error => PublicError (error).code === 'invalid_arguments');
     });
+    it ('exposes three direct 3Dstudio tools and checks scopes and schemas before dispatch', async () => {
+        const actor = { userId : owner, props : { registrationId : 'grant-a' }, scope : ['auto3d.read'], expiresAt : Date.now () / 1000 + 60 };
+        const service = new PilotService ({ AssertRegistration : async () => ({}), Dispatch : async ({ command, arguments : args }) => ({ ok : true, command, result : args }) }, catalog.commands);
+        const update = { nodeId : 'primitive-1', parameters : { outerDiameterMm : 31.75, innerDiameterMm : 28.575 } };
+        assert.deepEqual (service.Tools (actor).filter (tool => tool.id.startsWith ('studio.')).map (tool => tool.id), ['studio.inspect']);
+        assert.deepEqual (await service.Call (actor, 'studio.inspect', {}), {});
+        await assert.rejects (service.Call (actor, 'studio.node.update', update), error => PublicError (error).code === 'permission_required');
+        actor.scope.push ('auto3d.write');
+        assert.deepEqual (service.Tools (actor).filter (tool => tool.id.startsWith ('studio.')).map (tool => tool.id), ['studio.inspect', 'studio.create', 'studio.node.update']);
+        assert.deepEqual (await service.Call (actor, 'studio.node.update', update), update);
+        assert.deepEqual (await service.Call (actor, 'studio.create', { type : 'tube' }), { type : 'tube' });
+        await assert.rejects (service.Call (actor, 'studio.node.update', { ...update, extra : true }), error => PublicError (error).code === 'invalid_arguments');
+    });
     it ('keeps working after more than 1000 commands and removes legacy request records', async () => {
         let now = Date.now (); const { broker, socket, state } = await Connected ({ now : () => now });
         await broker.registrations.Create (Registration ());

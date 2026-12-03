@@ -1,6 +1,6 @@
 # Auto3D 1.1.0 — Universal 12 oz collar with locking tabs, white top, board artwork and fast collars with progress
 
-Packaging **1.19.0**, Primary Products 0.19.0, Molded Pulp 0.4.0, 3Dstudio 0.1.0. Based on main after Auto3D 1.0.2. Not deployed.
+Packaging **1.19.0**, Primary Products 0.19.0, Molded Pulp 0.4.0, 3Dstudio 0.1.0. Based on main after Auto3D 1.0.3. Not deployed.
 
 ## Universal 12 oz can collar with a crease ring and locking tabs
 
@@ -132,4 +132,5 @@ Results:
 
 - **Unit:** 1326 passing, 0 failing.
 - **Browser smoke suite:** `auth`, `landing-signin`, `workspace-commands`, `workspace-editing`, `module-panels`, `command-bar`, `messenger-ai-history`, `ai-creations`, `packaging-module`, `mcp-consent` and `cad-conversion` pass. So do `selection-groups`, `selected-orbit`, `can-collar` and `import-units`.
+- **MCP:** after merging main 1.0.3 (#183), the MCP tool-list test caps the compact list below 40 instead of 30, because 1.0.3 deliberately adds direct 3Dstudio tools. It also checks that `studio.create` and `studio.node.update` are listed. MCP: 74 passing.
 - **Still failing:** browser `3dstudio` times out at "coalesced width and depth" on unchanged main as well. It is not in the smoke suite and is left for a separate fix.
