@@ -56,6 +56,19 @@ export class Registrations
         if (await this.storage.get ('disabled') || !record || record.revokedAt !== null || record.expiresAt <= this.now ()) { throw AgentError ('revoked', 'Agent access revoked or expired. Authorize again.'); }
         return record;
     }
+    async RecordDiscovery ({ accountId, id, version, scopes, tools })
+    {
+        await this.Account (accountId); Identifier (id);
+        if (typeof version !== 'string' || !/^[0-9.]+\+[a-f0-9]{16}$/.test (version) || !ValidScopes (scopes) || !Array.isArray (tools) || tools.length > 100 || tools.some (name => typeof name !== 'string' || !/^[A-Za-z0-9_.-]{1,128}$/.test (name))) { throw new Error ('Invalid discovery report.'); }
+        return this.storage.transaction (async storage => {
+            const key = 'registration:' + id, record = await storage.get (key);
+            if (!record || !this.Active (record) || await storage.get ('disabled') || scopes.some (scope => !record.scopes.includes (scope))) { throw AgentError ('revoked'); }
+            const previous = record.discovery;
+            const report = { version, scopes : [...scopes], tools : [...tools], advertisedAt : this.now () };
+            if (previous && report.advertisedAt - previous.advertisedAt < 60000 && previous.version === version && previous.scopes.join () === scopes.join () && previous.tools.join () === tools.join ()) { return; }
+            await storage.put (key, { ...record, discovery : report });
+        });
+    }
     async Revoke ({ accountId, id })
     {
         await this.Account (accountId); Identifier (id);

@@ -9,7 +9,7 @@ import { Unit } from '../engine/model/unit.js';
 import { OpenCommandPanel } from './commandpanel.js';
 import { OpenModalConnection } from './modalconnection.js';
 
-export const AppVersion = '1.0.2';
+export const AppVersion = '1.0.3';
 
 export function AppBuildInfo ()
 {

@@ -9,7 +9,7 @@ let callbackUrl;
 const callbackServer = createServer ((request, response) => { callbackUrl = new URL (request.url, 'http://127.0.0.1'); response.setHeader ('Content-Type', 'text/plain'); response.end ('Callback received'); });
 await new Promise (resolve => callbackServer.listen (0, '127.0.0.1', resolve));
 const callback = 'http://127.0.0.1:' + callbackServer.address ().port + '/callback';
-const { runtime, origin, clientId, accessCookie } = await BrowserOAuthRuntime (callback);
+const { runtime, origin, userId, clientId, accessCookie } = await BrowserOAuthRuntime (callback);
 const browser = await chromium.launch ({ executablePath : process.env.BROWSER_EXECUTABLE || (process.env.CI ? chromium.executablePath () : '/usr/bin/chromium'), args : ['--no-sandbox'] });
 try {
     const context = await browser.newContext ();
@@ -43,5 +43,23 @@ try {
     assert.equal (token.status, 200, 'The code returned to the browser client must exchange successfully.');
     const issued = await token.json (); assert.equal (typeof issued.access_token, 'string');
     assert.deepEqual (issued.scope.split (' ').sort (), ['auto3d.capture', 'auto3d.read', 'auto3d.write', 'offline_access']);
+    const rpc = async (id, method, parameters) => {
+        const response = await runtime.dispatchFetch (origin + '/mcp', { method : 'POST', headers : { Authorization : 'Bearer ' + issued.access_token, Accept : 'application/json, text/event-stream', 'Content-Type' : 'application/json', 'MCP-Protocol-Version' : '2025-03-26' }, body : JSON.stringify ({ jsonrpc : '2.0', id, method, params : parameters }) });
+        assert.equal (response.status, 200, method);
+        const result = await response.json (); assert.equal (result.error, undefined, method); return result.result;
+    };
+    const initialized = await rpc (1, 'initialize', { protocolVersion : '2025-03-26', capabilities : {}, clientInfo : { name : 'Auto3D regression', version : '1' } });
+    const discovery = await rpc (2, 'tools/list', {});
+    const names = discovery.tools.map (tool => tool.name);
+    for (const name of ['auto3d.modules', 'auto3d.commands.invoke', 'auto3d.capabilities.inspect', 'studio.inspect', 'studio.create', 'studio.node.update']) { assert.ok (names.includes (name), name); }
+    assert.ok (!names.includes ('studio.boolean'));
+    const modules = await rpc (3, 'tools/call', { name : 'auto3d.modules', arguments : { category : '3Dstudio' } });
+    assert.ok (modules.structuredContent.result.commands.some (command => command.id === 'studio.boolean'));
+    const registrations = await runtime.dispatchFetch (origin + '/api/agent/registrations', { headers : { Cookie : '__Host-auto3d-access=' + accessCookie, 'X-Auto3D-Account' : userId } });
+    assert.equal (registrations.status, 200);
+    const [registration] = (await registrations.json ()).registrations;
+    assert.equal (registration.discovery.version, initialized.serverInfo.version);
+    assert.deepEqual (registration.discovery.tools, names);
+    assert.deepEqual (registration.discovery.scopes.slice ().sort (), issued.scope.split (' ').sort ());
     console.log ('Chromium consent form -> validated cross-origin callback -> S256 code exchange passed, with browser-managed consent cookies and canonical Origin.');
 } finally { await browser.close (); await runtime.dispose (); await new Promise (resolve => callbackServer.close (resolve)); }
