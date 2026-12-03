@@ -14,6 +14,7 @@ import { SmoothShellMesh } from './nurbs/display.js';
 import { RoundedSheetSurface, RoundedSheetMesh } from './nurbs/sheet.js';
 
 const kb = 'MP knowledge base · mp-des-dfm-rules-by-process-type';
+const KB_RIBS = 'MP knowledge base · mp-des-structural-features (ribs and gussets)';
 const r1 = v => Math.round (v * 10) / 10;
 
 // Design-for-manufacture review of a planned tray. Rules and their basis come from the MP knowledge base; values marked
@@ -117,6 +118,7 @@ function LocateChecks (checks, { grid, top, origin, pockets, reviewPockets, plac
             }
             at = at.slice (0, 8);
         }
+        if (check.id === 'MP-R3' && check.bare) { at = Clusters (check.bare, 10, 8); delete check.bare; }
         if (check.id === 'MP-RD6' && places) { at = Clusters (places.sharp); }
         if (check.id === 'MP-RD5' && places) { at = Clusters (places.small); }
         if (at.length) { check.at = at.map (point); }
@@ -132,23 +134,24 @@ export function FormShell (triangles, draft, options = {})
     progress ('forming', 0.3); const { top, slope, cleared } = FormTop (field, grid, draft, depth);
     let achieved = 0; for (const v of top) { if (v > achieved) { achieved = v; } }
     progress ('features', 0.55);
+    const edgeMin = draft.pulpType === 'type1' ? Math.max (PulpRadiusRules.edgeMinMm, draft.thicknessMm) : PulpRadiusRules.edgeMinMm;
     // Pockets closer than the minimum land act as one cavity when edges are rounded (the rounding then lowers that land).
     const edgeOn = (draft.edgeRadiusMm ?? 0) > 0, pockets = PocketMetrics (top, grid, achieved, { joinMm : edgeOn ? PocketLandMm : 0 }), islands = FootprintIslands (field, grid);
     // Products in each cavity (by footprint centre): a cavity holding several products is one combined pocket, whether
     // forming already merged them or their land was too narrow to keep.
     const inside = (c, [x, z]) => x >= c.x0 && x <= c.x1 && z >= c.z0 && z <= c.z1;
     for (const c of pockets.cavities) { c.products = islands.centres.filter (p => inside (c, p)).length; }
-    const features = PlanFeatures ({ draft, depthMm : achieved, slope : Number.isFinite (slope) ? slope : 1e6, rect, pockets : pockets.cavities, skirtRunMm : Number.isFinite (slope) ? achieved / slope : 0, clamshell : options.clamshell || 'none' });
+    const features = PlanFeatures ({ draft, depthMm : achieved, slope : Number.isFinite (slope) ? slope : 1e6, rect, pockets : pockets.cavities, minRadiusMm : edgeMin, skirtRunMm : Number.isFinite (slope) ? achieved / slope : 0, clamshell : options.clamshell || 'none' });
     if (features.ribs.length) { ApplyRibs (top, grid, features.ribs, achieved, Number.isFinite (slope) ? slope : 1e6); }
     // Rolling-ball edge rounding (KB G-04: molded fibre always forms with rounded edges): the review surface, the tool
     // side, the faceted STEP and the checks use the rounded shape; the smooth NURBS path keeps the formed one and adds its
     // own fillets. Narrow land takes the largest radius it holds, down to the knowledge-base minimum.
     progress ('rounding', 0.62);
-    const edgeMin = draft.pulpType === 'type1' ? Math.max (PulpRadiusRules.edgeMinMm, draft.thicknessMm) : PulpRadiusRules.edgeMinMm, edge = draft.edgeRadiusMm ?? 0;
+    const edge = draft.edgeRadiusMm ?? 0;
     // Land next to the sheet edge (strips between the outer pockets and the skirt) keeps its height at any radius, so the
     // requested overall size holds; between pockets the minimum applies and too-thin ridges are lowered (MP-RD5 warns).
     const sheetExtra = SheetExtraMm (draft), outerMm = Math.max (sheetExtra.lengthMm, sheetExtra.widthMm) / 2 + draft.clearanceMm + edge;
-    const rounding = edge > 0 ? RoundEdges (top, grid, edge, { ceiling : cleared, depthMm : achieved, minMm : Math.min (edge, edgeMin), outerMm, thinMm : PocketLandMm / 2 }) : null;
+    const rounding = edge > 0 ? RoundEdges (top, grid, edge, { ceiling : cleared, depthMm : achieved, minMm : Math.min (edge, edgeMin), outerMm, thinMm : PocketLandMm / 2, ribMm : features.cavityRib?.heightMm ?? 0 }) : null;
     // Balls rest only at grid nodes, so a few rounded steps can come out steeper than the draft: limit the slope again
     // (this only lowers, opening walls away from the product) so the part still releases from a straight-pull tool.
     const review = rounding ? SlopeLimit (rounding.top, grid, Number.isFinite (slope) ? slope : Infinity) : top;
@@ -183,6 +186,25 @@ export function FormShell (triangles, draft, options = {})
     if (rounding && rounding.minUsedMm > 0 && rounding.minUsedMm < edge - 0.05) {
         checks.push ({ id : 'MP-RD5', severity : 'warning', message : `Narrow land holds only ${r1 (rounding.minUsedMm)} mm edges, not ${r1 (edge)} mm: posts, ridges or strips narrower than two radii are rounded smaller${rounding.minUsedMm <= edgeMin + 0.05 ? ', and where even the ' + r1 (edgeMin) + ' mm minimum does not fit they are lowered (pockets may open into one another)' : ''}. Widen the spacing or add material for full radii.`, basis : 'MP knowledge base · mp-des-dfm-checklist-and-rule-tables (G-04, G-10)' });
     }
+    // Divider ribs: between neighbouring products of a combined cavity, a rib needs a crest of two minimum radii. Where the
+    // gap is too small, the products stand side by side with nothing between them (MP-R3).
+    const bare = [];
+    if (features.cavityRib && rounding) {
+        const height = ([x, z]) => { const i = Math.round ((x - grid.x0) / grid.dx), j = Math.round ((z - grid.z0) / grid.dz); return i >= 0 && j >= 0 && i < grid.nx && j < grid.nz ? review[j * grid.nx + i] : Infinity; };
+        for (const c of combined) {
+            const products = islands.centres.filter (p => inside (c, p));
+            for (const a of products) {
+                const d = Math.min (...products.filter (b => b !== a).map (b => Math.hypot (a[0] - b[0], a[1] - b[1])));
+                for (const b of products) {
+                    if (b === a || a[0] + a[1] * 1e-6 > b[0] + b[1] * 1e-6 || Math.hypot (a[0] - b[0], a[1] - b[1]) > d * 1.05) { continue; }
+                    const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (height (mid) < 3) { bare.push (mid); }
+                }
+            }
+        }
+        if (bare.length) {
+            checks.push ({ id : 'MP-R3', severity : 'warning', message : `No room for a divider rib between ${bare.length} pair${bare.length === 1 ? '' : 's'} of neighbouring products in a combined cavity: a rib needs about ${r1 (features.cavityRib.crestMm + 2 * draft.clearanceMm)} mm between products at the base (a ${r1 (features.cavityRib.crestMm)} mm crest plus clearance). They sit side by side with nothing between them; space them further apart if they must not touch.`, basis : KB_RIBS, bare });
+        }
+    }
     // Where each located check points on the part (the review callouts): component-frame mm, on the review surface.
     LocateChecks (checks, { grid, top : review, origin, pockets, reviewPockets, places : rounding?.places, islands, combined });
     progress ('done', 1);
@@ -193,7 +215,7 @@ export function FormShell (triangles, draft, options = {})
             checks.push ({ id : 'MP-RD4', severity : 'warning', message : `Rims are rounded to ${r1 (smoothMesh.radii.rimFilletMm)} mm, not ${r1 (want)} mm: the plateau is ${r1 (smoothMesh.land.narrowestMm)} mm wide between ${smoothMesh.land.between}. Add about ${add} mm of extra material (length and width) for the full radius; the smooth STEP export does this automatically.`, basis : 'Molded Pulp NURBS output (rim fillets need two radii of plateau)' });
         }
     } else if (options.smoothDisplay) { metrics.display = 'review'; metrics.smoothDisplayReason = smoothMesh?.reason || 'Draft detail shows the review mesh.'; }
-    return { bounds, rect, origin, grid, metrics, checks, nurbs, loft, smooth, features : { ribs : features.ribs, lugs : features.lugs, rib : features.rib, nesting : features.nesting, hinge : features.hinge, trace : features.trace }, component : smoothMesh?.component || component, ...(options.keepSurfaces ? { surfaces, field, formed : top } : {}) };
+    return { bounds, rect, origin, grid, metrics, checks, nurbs, loft, smooth, features : { ribs : features.ribs, lugs : features.lugs, rib : features.rib, cavityRib : features.cavityRib, nesting : features.nesting, hinge : features.hinge, trace : features.trace }, component : smoothMesh?.component || component, ...(options.keepSurfaces ? { surfaces, field, formed : top } : {}) };
 }
 
 // Living hinge bead: a solid half-cylinder of radius ~ wall thickness along the longer flange edge (KB: hinge axis in the

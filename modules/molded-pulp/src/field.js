@@ -208,15 +208,18 @@ function Blur3 (values, nx, nz, r)
 // Ridges and posts too thin for the minimum radius (knife edges between close pockets, two or three nodes wide) are
 // opened at full resolution with that ball before the working-grid rounding: the working grid samples every few nodes
 // and misses their crests, which would survive as spikes. Outer land (within outerMm of the sheet edge) keeps its height.
-function ThinRidges (top, grid, r, outerMm)
+// Land narrower than 2 × thinMm (between pockets, away from the sheet edge) is lowered until that width fits. Where a
+// ball of the smaller radius r still fits, the land keeps up to capMm of height above the base plane: a divider rib
+// between the products of a combined cavity. Wide land (load posts) keeps its full height.
+function ThinRidges (top, grid, r, outerMm, thinMm = r, capMm = 0)
 {
     const { nx, nz, dx, dz } = grid;
-    if (!(r > 1.5 * Math.max (dx, dz))) { return top; }
-    const opened = BallOpenClose (top, grid, r, 1), out = Float32Array.from (top);
+    if (!(Math.max (r, thinMm) > 1.5 * Math.max (dx, dz))) { return top; }
+    const wide = BallOpenClose (top, grid, Math.max (r, thinMm), 1), narrow = thinMm > r && capMm > 0 && r > 1.5 * Math.max (dx, dz) ? BallOpenClose (top, grid, r, 1) : null, out = Float32Array.from (top);
     for (let j = 0; j < nz; j++) {
         for (let i = 0; i < nx; i++) {
             const e = Math.min (i * dx, j * dz, (nx - 1 - i) * dx, (nz - 1 - j) * dz), k = j * nx + i;
-            if (e >= outerMm) { out[k] = Math.min (top[k], opened[k]); }
+            if (e >= outerMm) { out[k] = Math.min (top[k], narrow ? Math.max (wide[k], Math.min (narrow[k], capMm)) : wide[k]); }
         }
     }
     // Lowered land (dividers of a combined cavity) comes out of the ball opening in grid steps: smooth it where it changed
@@ -224,17 +227,18 @@ function ThinRidges (top, grid, r, outerMm)
     const changed = new Float32Array (out.length); let any = false;
     for (let k = 0; k < out.length; k++) { if (top[k] - out[k] > 0.05) { changed[k] = 1; any = true; } }
     if (!any) { return out; }
-    const cells = Math.max (1, Math.round (r / Math.max (dx, dz))), near = MaxFilter (changed, nx, nz, cells), smooth = Blur3 (out, nx, nz, Math.max (1, Math.round (cells / 2)));
+    const cells = Math.max (1, Math.round (Math.max (r, thinMm) / Math.max (dx, dz))), near = MaxFilter (changed, nx, nz, cells), smooth = Blur3 (out, nx, nz, Math.max (1, Math.round (cells / 2)));
     for (let k = 0; k < out.length; k++) { if (near[k] > 0) { out[k] = Math.min (top[k], smooth[k]); } }
     return out;
 }
 
-// thinMm: land between pockets narrower than 2 × thinMm is lowered until that width fits (pockets then act as one cavity).
-export function RoundEdges (top, grid, radiusMm, { ceiling = null, depthMm = Infinity, minMm = radiusMm, outerMm = 0, thinMm = 0 } = {})
+// thinMm: land between pockets narrower than 2 × thinMm is lowered until that width fits (pockets then act as one cavity);
+// ribMm: such land keeps a divider rib up to this height where it holds the minimum radius.
+export function RoundEdges (top, grid, radiusMm, { ceiling = null, depthMm = Infinity, minMm = radiusMm, outerMm = 0, thinMm = 0, ribMm = 0 } = {})
 {
     if (!(radiusMm > 0)) { return { top : Float32Array.from (top), minUsedMm : 0, maxUsedMm : 0 }; }
     const formed = top;
-    top = ThinRidges (formed, grid, Math.max (Math.min (radiusMm, minMm), thinMm), outerMm);
+    top = ThinRidges (formed, grid, Math.min (radiusMm, minMm), outerMm, Math.max (Math.min (radiusMm, minMm), thinMm), ribMm);
     const { nx, nz, dx, dz } = grid, stride = Math.max (1, Math.round (radiusMm / 8 / Math.max (dx, dz)));
     // Levels from the full radius down: to minMm for inner land, and on to two working cells for outer land (within
     // outerMm of the sheet edge), which keeps its height at whatever radius it holds.

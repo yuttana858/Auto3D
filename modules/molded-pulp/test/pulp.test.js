@@ -166,6 +166,18 @@ describe ('Molded Pulp tray forming', function () {
         const apart = PlanTray (SixPack (20), draft); assert.equal (apart.metrics.combinedPockets, 0); assert.equal (apart.metrics.pocketCount, 6);
         assert.match (apart.features.trace.find (t => t.rule === 'POCKET-COMBINE').decision, /keep at least 8 mm/);
     });
+    it ('keeps a divider rib between products in a combined cavity where the gap holds one', () => {
+        const pair = gap => { const out = [], q = (...v) => out.push (...v), box = (x0, x1) => { const P = [[x0, 0, 0], [x1, 0, 0], [x1, 0, 120], [x0, 0, 120], [x0, 60, 0], [x1, 60, 0], [x1, 60, 120], [x0, 60, 120]], f = (a, b, c, d) => q (...P[a], ...P[b], ...P[c], ...P[a], ...P[c], ...P[d]); f (0, 1, 2, 3); f (4, 7, 6, 5); f (0, 4, 5, 1); f (3, 2, 6, 7); f (0, 3, 7, 4); f (1, 5, 6, 2); }; box (0, 90); box (90 + gap, 180 + gap); return Float32Array.from (out); };
+        const ribbed = UpdatePulpDraft (draft, { formDepthMm : 35, extraLengthMm : 60, extraWidthMm : 60, ribs : 'auto' });
+        const seam = (shell, gap) => { const g = shell.grid, i = Math.round ((90 + gap / 2 - g.x0) / g.dx); let low = Infinity; for (let z = 20; z <= 100; z += 5) { low = Math.min (low, shell.surfaces.top[Math.round ((z - g.z0) / g.dz) * g.nx + i]); } return low; };
+        const rib = FormShell (pair (10), ribbed, { keepSurfaces : true });
+        assert.equal (rib.metrics.combinedPockets, 1); assert.ok (seam (rib, 10) >= 3 && seam (rib, 10) <= rib.features.cavityRib.heightMm + 0.01, 'a 3–15 mm rib along the whole seam: ' + seam (rib, 10));
+        assert.match (rib.features.trace.find (t => t.rule === 'RIB-CAVITY').decision, /divider ribs between products in 1 combined cavity/);
+        assert.ok (!rib.checks.some (c => c.id === 'MP-R3'));
+        const off = FormShell (pair (10), UpdatePulpDraft (ribbed, { ribs : 'off' }), { keepSurfaces : true }); assert.ok (seam (off, 10) < 3, 'ribs off: the land is lowered away');
+        const touching = FormShell (pair (4), ribbed); const r3 = touching.checks.find (c => c.id === 'MP-R3');
+        assert.equal (r3?.severity, 'warning'); assert.equal (r3.at.length, 1);
+    });
     it ('conforms to a curved underside', () => {
         const toilet = PlanTray (Dome (), UpdatePulpDraft (DefaultPulpDraft ('type1'), { formDepthMm : 25, extraLengthMm : 60, extraWidthMm : 60, ribs : 'off', lugs : 'off' }));
         assert.equal (toilet.metrics.pocketCount, 1); assert.equal (toilet.metrics.achievedDepthMm, 25); assert.equal (MeshChecks (toilet.components[0]).open, 0);

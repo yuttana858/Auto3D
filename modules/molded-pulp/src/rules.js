@@ -47,6 +47,16 @@ export const PulpRuleBase = Object.freeze ([
         plan.rib = { floorWidthMm : width, depthMm : depth, openingMm : width + 2 * depth / c.slope };
         return `Floor width ${r1 (width)} mm (${c.draft.ribWidthMm ? 'user' : 'KB: base width ≥ 2–3× wall'}), depth ${r1 (depth)} mm (${c.draft.ribDepthMm ? 'user' : 'KB: 3–15 mm, ~30% of form depth'}), opening ${r1 (plan.rib.openingMm)} mm at ${c.draft.draftDeg}° draft.`;
     } },
+    // Combined cavities lose the full-height land between products: a low U rib takes its place wherever the gap holds the
+    // rib profile (crest of at least two minimum radii), stiffening the cavity floor and keeping products apart.
+    { id : 'RIB-CAVITY', kind : 'placement', title : 'Divider ribs between products in combined cavities', basis : KB.ribs, run (c, plan) {
+        const combined = c.pockets.filter (p => p.members?.length > 1 || p.products > 1);
+        if (!combined.length) { return 'No combined cavity.'; }
+        if (!plan.ribsEnabled) { return 'Skipped: ribs off; the land between products is lowered to the minimum land width.'; }
+        const crest = 2 * (c.minRadiusMm ?? 3);
+        plan.cavityRib = { heightMm : plan.rib.depthMm, crestMm : crest };
+        return `Up to ${r1 (plan.rib.depthMm)} mm divider ribs between products in ${combined.length} combined cavit${combined.length === 1 ? 'y' : 'ies'}, where the gap keeps a crest of at least ${r1 (crest)} mm (KB: U rib 3–15 mm high, top radius ≥ 1.5 mm, base ≥ 2–3× wall); wide land stays full height as load posts.`;
+    } },
     { id : 'RIB-BETWEEN', kind : 'placement', title : 'Ribs in the land between pocket columns and rows', basis : KB.ribs, run (c, plan) {
         if (!plan.ribsEnabled) { return 'Skipped: ribs off.'; }
         const notes = [], need = plan.rib.openingMm + 2 * LandMm;
@@ -124,7 +134,7 @@ export const PulpRuleBase = Object.freeze ([
 // Runs the rule base over a context: { draft, depthMm, slope, rect, pockets[{x0,x1,z0,z1}], skirtRunMm, clamshell }.
 export function PlanFeatures (context)
 {
-    const plan = { ribs : [], lugs : [], warnings : [], trace : [], rib : null, nesting : null, hinge : null };
+    const plan = { ribs : [], lugs : [], warnings : [], trace : [], rib : null, cavityRib : null, nesting : null, hinge : null };
     for (const rule of PulpRuleBase) {
         let decision;
         try { decision = rule.run (context, plan); } catch (error) { decision = 'Rule failed: ' + error.message; }
