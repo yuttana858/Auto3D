@@ -11188,6 +11188,37 @@
       }
     },
     {
+      "id": "primary.export.glb",
+      "title": "Download product GLB with label regions",
+      "category": "Primary Products",
+      "description": "Download the current product draft (cans) as a GLB mesh in metres (Y up): the body plus each label zone (default: the zones with applied artwork; or the given zones: front, back, wrap) as its own mesh and material named \"Label <zone>\", split exactly where the STEP label faces are, watertight. Other families are refused. Local download only; nothing is uploaded and the scene is unchanged.",
+      "mutates": false,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "zones": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "front",
+                "back",
+                "wrap"
+              ]
+            },
+            "maxItems": 3
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "example": {
+        "zones": [
+          "wrap"
+        ]
+      }
+    },
+    {
       "id": "primary.label.dieline",
       "title": "Download label dieline",
       "category": "Primary Products",

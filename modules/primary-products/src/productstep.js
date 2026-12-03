@@ -165,6 +165,49 @@ export function WriteProductStep (solid, { name = 'Product', colors = { body : '
     return ['ISO-10303-21;', 'HEADER;', 'FILE_DESCRIPTION((\'Auto3D product with label regions\'),\'2;1\');', 'FILE_NAME(' + file + ',' + Text (timestamp) + ',(\'\'),(\'\'),\'Auto3D\',\'Auto3D Primary Products\',\'\');', 'FILE_SCHEMA((\'AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }\'));', 'ENDSEC;', 'DATA;', ...lines, 'ENDSEC;', 'END-ISO-10303-21;', ''].join ('\n');
 }
 
+// Triangle mesh of the same solid of revolution (mm, Y up), grouped as the STEP faces are: the body and one group per
+// label zone, split at exactly the label heights and angles. Each profile segment is swept over its angle spans in
+// steps of at most 2π / segments; normals follow the profile (smooth around, sharp at profile corners).
+export function ProductMesh (input, { zones, segments = 96 } = {})
+{
+    const d = UpdateProductDraft (DefaultProductDraft (), input), wanted = zones || (d.artwork || []).map (a => a.zone);
+    const regions = LabelRegions (d, wanted), profile = CanOutline (d);
+    const split = SplitAt (profile, [...new Set (regions.flatMap (g => [g.bottomMm, g.topMm]))]);
+    const pts = split.filter ((p, i) => i === 0 || Math.hypot (p[0] - split[i - 1][0], p[1] - split[i - 1][1]) > 1e-6);
+    const groups = new Map (), group = (name, label) => { if (!groups.has (name)) { groups.set (name, { name, label, positions : [], normals : [], indices : [] }); } return groups.get (name); };
+    group ('Body', null);
+    // One shared set of angles (uniform steps plus every label edge), so neighbouring bands meet vertex to vertex.
+    const round = a => Math.round (a * 1e12) / 1e12, edgesAt = regions.filter (g => g.zone !== 'wrap').flatMap (g => g.ranges.flat ()).map (round);
+    const angles = [...new Set ([...Array.from ({ length : segments }, (_, k) => round (k * Tau / segments)), ...edgesAt])].filter (a => a < Tau - 1e-9).sort ((a, b) => a - b);
+    for (let i = 1; i < pts.length; i++) {
+        const [r0, y0] = pts[i - 1], [r1, y1] = pts[i], wall = Math.abs (r1 - r0) < 1e-9;
+        const labels = regions.filter (g => wall && Math.abs (r0 - g.radiusMm) < 1e-6 && Math.min (y0, y1) >= g.bottomMm - 1e-6 && Math.max (y0, y1) <= g.topMm + 1e-6);
+        const cuts = [...new Set ([0, ...labels.filter (g => g.zone !== 'wrap').flatMap (g => g.ranges.flat ())].map (a => Math.round (a * 1e12) / 1e12))].filter (a => a < Tau - 1e-9).sort ((a, b) => a - b);
+        const out = [y1 - y0, -(r1 - r0)], length = Math.hypot (...out), nr = out[0] / length, ny = out[1] / length;
+        cuts.forEach ((a, k) => {
+            const b = k + 1 < cuts.length ? cuts[k + 1] : Tau, mid = (a + b) / 2;
+            const label = labels.find (g => g.zone === 'wrap' || g.ranges.some (([u, v]) => (u <= v ? mid > u && mid < v : mid > u || mid < v)));
+            const g = label ? group (label.name, label.zone) : groups.get ('Body'), base = g.positions.length / 3;
+            const ts = [...angles.filter (t => t >= a - 1e-9 && t <= b + 1e-9), ...(b >= Tau - 1e-9 ? [Tau] : [])], steps = ts.length - 1;
+            for (let n = 0; n <= steps; n++) {
+                const t = ts[n], c = n === steps && b >= Tau - 1e-9 ? 1 : Math.cos (t), sn = n === steps && b >= Tau - 1e-9 ? 0 : Math.sin (t);
+                g.positions.push (r0 * c, y0, r0 * sn, r1 * c, y1, r1 * sn); g.normals.push (nr * c, ny, nr * sn, nr * c, ny, nr * sn);
+            }
+            // Wind each quad so its face normal agrees with the outward profile normal.
+            for (let n = 0; n < steps; n++) {
+                const p = base + 2 * n, q = [p, p + 2, p + 1, p + 1, p + 2, p + 3];
+                // Both triangles count: at the axis (a disc centre) one of them is degenerate.
+                const at = v => g.positions.slice (v * 3, v * 3 + 3), cross = (i0, i1, i2) => { const o = at (i0), u = at (i1).map ((x, j) => x - o[j]), w = at (i2).map ((x, j) => x - o[j]); return [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; };
+                const c1 = cross (q[0], q[1], q[2]), c2 = cross (q[3], q[4], q[5]), t = (ts[n] + ts[n + 1]) / 2;
+                const facing = (c1[0] + c2[0]) * nr * Math.cos (t) + (c1[1] + c2[1]) * ny + (c1[2] + c2[2]) * nr * Math.sin (t);
+                g.indices.push (...(facing >= 0 ? q : [p, p + 1, p + 2, p + 1, p + 3, p + 2]));
+            }
+        });
+    }
+    const list = [...groups.values ()].filter (g => g.indices.length);
+    return { groups : list, labels : [...new Set (list.filter (g => g.label).map (g => g.label))], triangles : list.reduce ((n, g) => n + g.indices.length / 3, 0) };
+}
+
 // Product draft (with its applied label zones) to STEP text.
 export function ProductStep (input, { zones, name, colors } = {})
 {

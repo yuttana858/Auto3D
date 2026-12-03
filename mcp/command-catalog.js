@@ -379,6 +379,7 @@ export const CommandIds = Object.freeze ([
     'primary.artwork.open',
     'primary.artwork.mapping',
     'primary.export.step',
+    'primary.export.glb',
     'primary.label.dieline',
     'primary.artwork.remove',
     'primary.reset',

@@ -8,6 +8,8 @@ import { PrimaryProductsArtwork } from './primaryproductsartwork.js';
 import { ValidateProductArtwork } from '../../modules/primary-products/src/artwork.js';
 import { ScaleLabelCAD } from '../../modules/primary-products/src/labelcad.js';
 import { PrimaryProductsWorkspace } from './primaryproductsworkspace.js';
+import * as THREE from 'three';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { ProductCalloutRecords } from './dimensioncore.js';
 import { DefaultProductDraft, UpdateProductDraft, BottleShape, ProductSize, DimensionChanges } from '../../modules/primary-products/src/state.js';
 const moduleUrl = new URL ('./primary-products/primary-products.module.js', import.meta.url);
@@ -74,6 +76,27 @@ export class PrimaryProductsPanel
         const filename = name + '.step'; this.website.sessionEditor.Download (result.text, filename, 'model/step');
         return { format : 'step', filename, bytes : result.text.length, units : 'mm', faces : result.faces, labels : result.labels,
             message : `STEP downloaded: one solid in mm, ${result.faces} faces` + (result.labels.length ? `, label region${result.labels.length === 1 ? '' : 's'} ${result.labels.join (' and ')} as named, coloured faces.` : ' (no label zones applied).') };
+    }
+    // The same product as a review GLB (metres, Y up): the body and each label zone as its own named mesh and material,
+    // split exactly where the STEP label faces are, so viewers and DCC tools can select and re-colour the label regions.
+    async ExportProductGlb ({ zones } = {})
+    {
+        await this.Ensure (); const module = this.module, labels = zones || this.artwork.entries.map (a => a.zone);
+        const name = ((this.website.sessionEditor.selected?.name || this.draft.family)).replace (/[^\w .-]+/g, ' ').replace (/\s+/g, ' ').trim () || 'Product';
+        const mesh = module.ProductMesh ({ ...this.draft }, { zones : labels }), metal = /alumin|steel|tin/i.test (this.draft.material || '');
+        const scene = new THREE.Scene (), root = new THREE.Group (); root.name = name; scene.add (root);
+        for (const group of mesh.groups) {
+            const geometry = new THREE.BufferGeometry ();
+            geometry.setAttribute ('position', new THREE.BufferAttribute (Float32Array.from (group.positions, v => v / 1000), 3)); geometry.setAttribute ('normal', new THREE.BufferAttribute (Float32Array.from (group.normals), 3));
+            geometry.setIndex (group.indices);
+            const material = group.label ? new THREE.MeshStandardMaterial ({ color : new THREE.Color ('#e0457b'), roughness : 0.5, metalness : 0 }) : new THREE.MeshStandardMaterial ({ color : new THREE.Color (this.draft.color || '#b0b4ba'), roughness : metal ? 0.3 : 0.45, metalness : metal ? 1 : 0 });
+            material.name = group.name; const node = new THREE.Mesh (geometry, material); node.name = group.name; node.userData = group.label ? { labelZone : group.label } : {}; root.add (node);
+        }
+        root.userData = { units : 'm', source : 'Auto3D Primary Products', labelZones : mesh.labels };
+        const bytes = await new GLTFExporter ().parseAsync (scene, { binary : true }), filename = name + '.glb';
+        this.website.sessionEditor.Download (bytes, filename, 'model/gltf-binary');
+        return { format : 'glb', filename, bytes : bytes.byteLength, units : 'm', meshes : mesh.groups.map (g => g.name), labels : mesh.labels, triangles : mesh.triangles,
+            message : `GLB downloaded in metres: ${mesh.groups.length} mesh${mesh.groups.length === 1 ? '' : 'es'}` + (mesh.labels.length ? `, label region${mesh.labels.length === 1 ? '' : 's'} ${mesh.labels.join (' and ')} as named meshes with their own material.` : ' (no label zones applied).') };
     }
     // Label dieline (print template) of the current product draft's label zone, at physical scale: downloads SVG or DXF,
     // or returns the dieline (format json). Built from the same zones as the 3D label, so art designed on it lands where it
@@ -258,7 +281,7 @@ export class PrimaryProductsPanel
                 }
                 const url = new URL (moduleUrl); if (this.attempts) { url.searchParams.set ('retry', String (this.attempts)); } this.attempts = (this.attempts || 0) + 1;
                 const module = await import (url.href); if (module.PrimaryProductsAPIVersion !== 1) { throw new Error ('Unsupported Primary Products module.'); } this.module = module; this.panel.replaceChildren ();
-                this.workspace = new module.PrimaryProductsPanel ({ openProfile : () => this.profileEditor.Open (), setDetails : changes => this.LiveDetails (changes), scaleProduct : args => this.Scale (args, { live : true }), scaleBlocked : () => this.ScaleBlocked (), openMaterials : () => this.OpenMaterials (), applyArtwork : () => this.ApplyArtwork (), catalog : (category, open) => this.Catalog (category, open), selectDesign : id => this.SelectDesign (id), generateDesign : id => this.GenerateDesign (id), setCallouts : visible => this.SetCallouts (visible), setDimensions : dimensions => this.LiveConfigure (DimensionChanges (this.draft, dimensions)), inspect : () => this.Inspect (), configure : changes => this.Configure (changes), liveConfigure : changes => this.LiveConfigure (changes), liveBlocked : () => this.Live ().Blocked (), openLabelCAD : zone => this.labelCAD.Open ({ zone }), fitSelected : () => this.FitSelected (), reset : () => this.Reset (), generate : () => this.products.Generate (), update : () => this.products.Generate (true), loadSelected : () => this.products.LoadSelected (), artworkOpen : () => this.artwork.Open (), artworkText : args => this.ChangeArtwork (() => this.artwork.Text (args)), artworkRemove : zone => this.ChangeArtwork (() => this.artwork.Remove ({ zone })), artworkMapping : args => this.ChangeArtwork (() => this.artwork.Mapping (args)), exportDieline : format => this.ExportDieline ({ format }), exportProductStep : () => this.ExportProductStep (), artworkPreview : zone => { if (this.previewUrl) { URL.revokeObjectURL (this.previewUrl); this.previewUrl = null; } const a = this.artwork.entries.find (a => a.zone === zone), r = a && this.artwork.resources.get (a.resourceId); if (r) { this.previewUrl = URL.createObjectURL (new Blob ([r.buffer], { type : a.mime })); } return this.previewUrl; }, units : () => this.website.preferences.units, blocked : () => this.Blocked () }, this.panel);
+                this.workspace = new module.PrimaryProductsPanel ({ openProfile : () => this.profileEditor.Open (), setDetails : changes => this.LiveDetails (changes), scaleProduct : args => this.Scale (args, { live : true }), scaleBlocked : () => this.ScaleBlocked (), openMaterials : () => this.OpenMaterials (), applyArtwork : () => this.ApplyArtwork (), catalog : (category, open) => this.Catalog (category, open), selectDesign : id => this.SelectDesign (id), generateDesign : id => this.GenerateDesign (id), setCallouts : visible => this.SetCallouts (visible), setDimensions : dimensions => this.LiveConfigure (DimensionChanges (this.draft, dimensions)), inspect : () => this.Inspect (), configure : changes => this.Configure (changes), liveConfigure : changes => this.LiveConfigure (changes), liveBlocked : () => this.Live ().Blocked (), openLabelCAD : zone => this.labelCAD.Open ({ zone }), fitSelected : () => this.FitSelected (), reset : () => this.Reset (), generate : () => this.products.Generate (), update : () => this.products.Generate (true), loadSelected : () => this.products.LoadSelected (), artworkOpen : () => this.artwork.Open (), artworkText : args => this.ChangeArtwork (() => this.artwork.Text (args)), artworkRemove : zone => this.ChangeArtwork (() => this.artwork.Remove ({ zone })), artworkMapping : args => this.ChangeArtwork (() => this.artwork.Mapping (args)), exportDieline : format => this.ExportDieline ({ format }), exportProductStep : () => this.ExportProductStep (), exportProductGlb : () => this.ExportProductGlb (), artworkPreview : zone => { if (this.previewUrl) { URL.revokeObjectURL (this.previewUrl); this.previewUrl = null; } const a = this.artwork.entries.find (a => a.zone === zone), r = a && this.artwork.resources.get (a.resourceId); if (r) { this.previewUrl = URL.createObjectURL (new Blob ([r.buffer], { type : a.mime })); } return this.previewUrl; }, units : () => this.website.preferences.units, blocked : () => this.Blocked () }, this.panel);
             })().catch (error => { this.loading = null; this.panel.textContent = error.message; throw error; });
         }
         await this.loading; this.Refresh ();

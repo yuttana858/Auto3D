@@ -59,6 +59,12 @@ try {
             const [stepFile, stepResult] = await Promise.all ([page.waitForEvent ('download'), page.evaluate (() => Auto3D.execute ('primary.export.step', { zones : ['wrap'] }))]);
             assert.equal (stepResult.ok, true, JSON.stringify (stepResult)); assert.deepEqual (stepResult.result.labels, ['wrap']);
             const stepText = (await readFile (await stepFile.path ())).toString (); assert.match (stepText, /MANIFOLD_SOLID_BREP/); assert.match (stepText, /STYLED_ITEM\('Label wrap'/);
+            // The same product as GLB: the wrap label is its own named mesh and material.
+            const [glbFile, glbResult] = await Promise.all ([page.waitForEvent ('download'), page.evaluate (() => Auto3D.execute ('primary.export.glb', { zones : ['wrap'] }))]);
+            assert.equal (glbResult.ok, true, JSON.stringify (glbResult)); assert.deepEqual (glbResult.result.meshes, ['Body', 'Label wrap']); assert.match (glbFile.suggestedFilename (), /\.glb$/);
+            const glb = await readFile (await glbFile.path ()); assert.equal (glb.toString ('latin1', 0, 4), 'glTF');
+            const gltf = JSON.parse (glb.toString ('utf8', 20, 20 + glb.readUInt32LE (12)));
+            assert.ok (['Body', 'Label wrap'].every (n => gltf.nodes.some (node => node.name === n && node.mesh !== undefined))); assert.equal (gltf.meshes.length, 2); assert.ok (gltf.materials.some (m => m.name === 'Label wrap'));
             const dieline = await call ('primary.label.dieline', { zone : 'wrap', format : 'json' }); assert.ok (Math.abs (dieline.trim.widthMm - Math.PI * 66.2) < 1e-6); assert.equal (dieline.overlapMm, 0);
             for (const format of ['svg', 'dxf']) {
                 const [file] = await Promise.all ([page.waitForEvent ('download'), page.evaluate (format => Auto3D.execute ('primary.label.dieline', { zone : 'wrap', format }), format)]);
