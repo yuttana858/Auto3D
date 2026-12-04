@@ -33,7 +33,7 @@ export const PulpRuleBase = Object.freeze ([
         const combined = c.pockets.filter (p => p.members?.length > 1 || p.products > 1);
         if (!combined.length) { return c.pockets.length > 1 ? `All ${c.pockets.length} pockets keep at least ${LandMm} mm of land between them.` : 'One pocket.'; }
         const what = p => p.members?.length > 1 ? `${p.members.length} pockets combine into one` : `${p.products} products share one`;
-        return combined.map (p => `${what (p)} ${r1 (p.x1 - p.x0)} × ${r1 (p.z1 - p.z0)} mm cavity`).join ('; ') + (combined.some (p => p.members?.length > 1) ? ` (land under ${LandMm} mm is lowered to a rounded divider)` : '') + '; the rules below treat each as one pocket.';
+        return combined.map (p => `${what (p)} ${r1 (p.x1 - p.x0)} × ${r1 (p.z1 - p.z0)} mm cavity`).join ('; ') + (combined.some (p => p.members?.length > 1) ? ` (land under ${LandMm} mm is lowered to a rounded divider)` : '') + '; the rules below treat each as one pocket (Auto3D heuristic: the knowledge base gives the 8 mm spacing but not what happens below it).';
     } },
     { id : 'RIB-ENABLE', kind : 'parameter', title : 'Ribs requested', basis : KB.ribs, run (c, plan) {
         plan.ribsEnabled = c.draft.ribs !== 'off';
@@ -45,7 +45,7 @@ export const PulpRuleBase = Object.freeze ([
         const depth = Math.min (c.draft.ribDepthMm ?? autoDepth, c.depthMm - 2 * t);
         if (depth < 1) { plan.ribsEnabled = false; return `Skipped: form depth ${r1 (c.depthMm)} mm leaves no room for a rib below the plateau.`; }
         plan.rib = { floorWidthMm : width, depthMm : depth, openingMm : width + 2 * depth / c.slope };
-        return `Floor width ${r1 (width)} mm (${c.draft.ribWidthMm ? 'user' : 'KB: base width ≥ 2–3× wall'}), depth ${r1 (depth)} mm (${c.draft.ribDepthMm ? 'user' : 'KB: 3–15 mm, ~30% of form depth'}), opening ${r1 (plan.rib.openingMm)} mm at ${c.draft.draftDeg}° draft.`;
+        return `Floor width ${r1 (width)} mm (${c.draft.ribWidthMm ? 'user' : 'KB: base width ≥ 2–3× wall'}), depth ${r1 (depth)} mm (${c.draft.ribDepthMm ? 'user' : 'KB: 3–15 mm; Auto3D default about 30% of form depth'}), opening ${r1 (plan.rib.openingMm)} mm at ${c.draft.draftDeg}° draft.`;
     } },
     // Combined cavities lose the full-height land between products: a low U rib takes its place wherever the gap holds the
     // rib profile (crest of at least two minimum radii), stiffening the cavity floor and keeping products apart.
@@ -55,7 +55,7 @@ export const PulpRuleBase = Object.freeze ([
         if (!plan.ribsEnabled) { return 'Skipped: ribs off; the land between products is lowered to the minimum land width.'; }
         const crest = 2 * (c.minRadiusMm ?? 3);
         plan.cavityRib = { heightMm : plan.rib.depthMm, crestMm : crest };
-        return `Up to ${r1 (plan.rib.depthMm)} mm divider ribs between products in ${combined.length} combined cavit${combined.length === 1 ? 'y' : 'ies'}, where the gap keeps a crest of at least ${r1 (crest)} mm (KB: U rib 3–15 mm high, top radius ≥ 1.5 mm, base ≥ 2–3× wall); wide land stays full height as load posts.`;
+        return `Up to ${r1 (plan.rib.depthMm)} mm divider ribs between products in ${combined.length} combined cavit${combined.length === 1 ? 'y' : 'ies'}, where the gap keeps a crest of at least ${r1 (crest)} mm (KB: U rib 3–15 mm high, top radius ≥ 1.5 mm, base ≥ 2–3× wall; divider ribs in combined cavities are an Auto3D heuristic, not knowledge-base guidance); wide land stays full height as load posts.`;
     } },
     { id : 'RIB-BETWEEN', kind : 'placement', title : 'Ribs in the land between pocket columns and rows', basis : KB.ribs, run (c, plan) {
         if (!plan.ribsEnabled) { return 'Skipped: ribs off.'; }
