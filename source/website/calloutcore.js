@@ -41,7 +41,7 @@ export function ReviewCallouts (objectId, checks, factor, makeId = () => crypto.
     const out = [];
     for (const check of checks || []) {
         if (!Array.isArray (check.at) || !check.at.length || !CalloutSeverities.includes (check.severity)) { continue; }
-        const first = String (check.message || '').split (/(?<=[.:])\s/)[0];
+        const first = String (check.message || '').split (/(?<=[.:])\s/)[0].replace (/:$/, '');
         const text = (check.id + ' · ' + first).slice (0, 200);
         for (const at of check.at) {
             if (out.length >= 100) { return out; }

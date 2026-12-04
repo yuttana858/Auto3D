@@ -52,10 +52,11 @@ describe ('Callouts', () => {
         const checks = [
             { id : 'MP-RD6', severity : 'warning', message : 'Rims stay sharp. Add material.', at : [[10, 5, -20], [0, 5, 30]] },
             { id : 'MP-CL1', severity : 'note', message : 'Clamshell note.' },
-            { id : 'MP-R1', severity : 'warning', message : 'Rib too narrow.', at : [] }
+            { id : 'MP-R1', severity : 'warning', message : 'Rib too narrow.', at : [] },
+            { id : 'MP-R2', severity : 'note', message : '6 products sit in 1 pocket: the rules apply to it as one.', at : [[0, 0, 0]] }
         ];
         const review = ReviewCallouts ('o1', checks, 10, id);
-        assert.equal (review.length, 2);
+        assert.equal (review.length, 3); assert.equal (review[2].text, 'MP-R2 · 6 products sit in 1 pocket', 'a clause ending in a colon is shown without it');
         assert.deepEqual (review[0].point, [1, 0.5, -2]);
         assert.equal (review[0].text, 'MP-RD6 · Rims stay sharp.');
         assert.equal (review[0].source, 'review'); assert.equal (review[0].checkId, 'MP-RD6');
