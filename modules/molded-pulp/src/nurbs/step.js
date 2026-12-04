@@ -67,9 +67,24 @@ function WriteShell (w, shell)
     return w.Add ('MANIFOLD_SOLID_BREP(' + Text (shell.id) + ',' + w.Add ('CLOSED_SHELL(\'\',' + '(' + faces.join (',') + '))') + ')');
 }
 
+// Surface colour of each item (AP214 presentation): a STYLED_ITEM per solid or shell model with a fill colour, collected in
+// one MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION. color is '#rrggbb'.
+function WriteColours (w, refs, color, context)
+{
+    const hex = /^#[0-9a-f]{6}$/i.test (color || '') ? color : null; if (!hex || !refs.length) { return; }
+    const rgb = [1, 3, 5].map (i => StepReal (parseInt (hex.slice (i, i + 2), 16) / 255));
+    const colour = w.Add ('COLOUR_RGB(\'\',' + rgb.join (',') + ')');
+    const fill = w.Add ('FILL_AREA_STYLE(\'\',(' + w.Add ('FILL_AREA_STYLE_COLOUR(\'\',' + colour + ')') + '))');
+    const side = w.Add ('SURFACE_SIDE_STYLE(\'\',(' + w.Add ('SURFACE_STYLE_FILL_AREA(' + fill + ')') + '))');
+    const assignment = w.Add ('PRESENTATION_STYLE_ASSIGNMENT((' + w.Add ('SURFACE_STYLE_USAGE(.BOTH.,' + side + ')') + '))');
+    const styled = refs.map (ref => w.Add ('STYLED_ITEM(\'pulp\',(' + assignment + '),' + ref + ')'));
+    w.Add ('MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION(\'\',(' + styled.join (',') + '),' + context + ')');
+}
+
 // AP214 file around one shape representation: product structure, mm/radian/steradian units, 0.0001 mm uncertainty.
-// items (w, context) writes the geometry and returns the representation entity's type and item references.
-function StepFile (name, timestamp, items, description)
+// items (w, context) writes the geometry and returns the representation entity's type and item references; color
+// (optional '#rrggbb') styles every item in that colour.
+function StepFile (name, timestamp, items, description, color = null)
 {
     const w = new Writer ();
     const context = w.Add ('APPLICATION_CONTEXT(\'core data for automotive mechanical design processes\')');
@@ -87,15 +102,16 @@ function StepFile (name, timestamp, items, description)
     const { type, refs } = items (w);
     const representation = w.Add (type + '(' + Text (name) + ',(' + [placement, ...refs].join (',') + '),' + representationContext + ')');
     w.Add ('SHAPE_DEFINITION_REPRESENTATION(' + shape + ',' + representation + ')');
+    WriteColours (w, refs, color, representationContext);
     const file = Text (name.replace (/[^\w .-]+/g, '').trim () || 'molded-pulp') ;
     return ['ISO-10303-21;', 'HEADER;', 'FILE_DESCRIPTION((' + Text (description) + '),\'2;1\');', 'FILE_NAME(' + file + ',' + Text (timestamp) + ',(\'\'),(\'\'),\'Auto3D\',\'Auto3D Molded Pulp\',\'\');', 'FILE_SCHEMA((\'AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }\'));', 'ENDSEC;', 'DATA;', ...w.lines, 'ENDSEC;', 'END-ISO-10303-21;', ''].join ('\n');
 }
 
 // shells: NurbsShell results (world mm). Returns the STEP file text.
-export function WriteStep (shells, { name = 'Molded pulp', timestamp = new Date ().toISOString ().slice (0, 19) } = {})
+export function WriteStep (shells, { name = 'Molded pulp', timestamp = new Date ().toISOString ().slice (0, 19), color = null } = {})
 {
     if (!shells.length) { throw new Error ('Form a sheet or tray before exporting STEP.'); }
-    return StepFile (name, timestamp, w => ({ type : 'ADVANCED_BREP_SHAPE_REPRESENTATION', refs : shells.map (shell => WriteShell (w, shell)) }), 'Auto3D molded pulp B-rep');
+    return StepFile (name, timestamp, w => ({ type : 'ADVANCED_BREP_SHAPE_REPRESENTATION', refs : shells.map (shell => WriteShell (w, shell)) }), 'Auto3D molded pulp B-rep', color);
 }
 
 const Direction = (w, v) => { const l = Math.hypot (...v); return w.Add ('DIRECTION(\'\',(' + v.map (x => StepReal (x / l)).join (',') + '))'); };
@@ -130,15 +146,15 @@ function WriteSurface (w, surface, closed = false)
 
 // surfaces: ProductSurface results (world mm): the smooth product side of each shell as an open shell, for thickening
 // into the tool side. Returns the STEP file text.
-export function WriteSurfaceStep (surfaces, { name = 'Molded pulp product side', timestamp = new Date ().toISOString ().slice (0, 19) } = {})
+export function WriteSurfaceStep (surfaces, { name = 'Molded pulp product side', timestamp = new Date ().toISOString ().slice (0, 19), color = null } = {})
 {
     if (!surfaces.length) { throw new Error ('Form a tray before exporting its smooth surface.'); }
-    return StepFile (name, timestamp, w => ({ type : 'MANIFOLD_SURFACE_SHAPE_REPRESENTATION', refs : [w.Add ('SHELL_BASED_SURFACE_MODEL(\'\',(' + surfaces.map (s => WriteSurface (w, s)).join (',') + '))')] }), 'Auto3D molded pulp product-side surface');
+    return StepFile (name, timestamp, w => ({ type : 'MANIFOLD_SURFACE_SHAPE_REPRESENTATION', refs : [w.Add ('SHELL_BASED_SURFACE_MODEL(\'\',(' + surfaces.map (s => WriteSurface (w, s)).join (',') + '))')] }), 'Auto3D molded pulp product-side surface', color);
 }
 
 // solids: closed B-rep data in the same neutral form (RoundedSheetSurface): each a MANIFOLD_SOLID_BREP, AP214 in mm.
-export function WriteSolidStep (solids, { name = 'Molded pulp', timestamp = new Date ().toISOString ().slice (0, 19) } = {})
+export function WriteSolidStep (solids, { name = 'Molded pulp', timestamp = new Date ().toISOString ().slice (0, 19), color = null } = {})
 {
     if (!solids.length) { throw new Error ('Form a sheet or tray before exporting STEP.'); }
-    return StepFile (name, timestamp, w => ({ type : 'ADVANCED_BREP_SHAPE_REPRESENTATION', refs : solids.map (s => w.Add ('MANIFOLD_SOLID_BREP(' + Text (s.id) + ',' + WriteSurface (w, s, true) + ')')) }), 'Auto3D molded pulp B-rep');
+    return StepFile (name, timestamp, w => ({ type : 'ADVANCED_BREP_SHAPE_REPRESENTATION', refs : solids.map (s => w.Add ('MANIFOLD_SOLID_BREP(' + Text (s.id) + ',' + WriteSurface (w, s, true) + ')')) }), 'Auto3D molded pulp B-rep', color);
 }

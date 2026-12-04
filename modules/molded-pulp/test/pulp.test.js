@@ -316,6 +316,13 @@ describe ('Molded Pulp rounded sheet corners', () => {
         assert.ok (Math.abs (volume - area * 3) < 0.002 * area * 3, volume + ' vs ' + area * 3);
         const text = WriteSolidStep (plan.nurbs.solids, { name : 'Sheet', timestamp : '2026-11-20T00:00:00' });
         assert.match (text, /MANIFOLD_SOLID_BREP\('Sheet',#\d+\)/); assert.match (text, /CLOSED_SHELL/); assert.equal ((text.match (/ADVANCED_FACE\(/g) || []).length, 10);
+        assert.doesNotMatch (text, /STYLED_ITEM|COLOUR_RGB/, 'no colour unless one is given');
+        // The pulp colour is written as an AP214 surface style on the solid, so CAD shows the part in the viewer's colour.
+        const coloured = WriteSolidStep (plan.nurbs.solids, { name : 'Sheet', timestamp : '2026-11-20T00:00:00', color : '#a79c89' });
+        const brep = coloured.match (/^(#\d+)=MANIFOLD_SOLID_BREP/m)[1], rgb = coloured.match (/COLOUR_RGB\('',([^)]*)\)/)[1].split (',').map (Number);
+        assert.deepEqual (rgb.map (v => Math.round (v * 255)), [0xa7, 0x9c, 0x89]);
+        assert.match (coloured, new RegExp ("STYLED_ITEM\\('pulp',\\(#\\d+\\)," + brep + "\\)"));
+        assert.match (coloured, /MECHANICAL_DESIGN_GEOMETRIC_PRESENTATION_REPRESENTATION\('',\(#\d+\),#\d+\)/);
         // A very small sheet clamps the radius below half its shorter side.
         assert.ok (PlanSheet (triangles, { ...draft, cornerRadiusMm : 50, extraLengthMm : 0, extraWidthMm : 0 }).metrics.cornerRadiusMm < 30);
     });

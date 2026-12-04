@@ -233,6 +233,7 @@ describe ('Molded Pulp smooth product surface output', function () {
         const text = WriteSurfaceStep ([surface], { name : 'Six can tray', timestamp : '2026-11-19T00:00:00' });
         assert.match (text, /^ISO-10303-21;/); assert.match (text, /OPEN_SHELL\('Tray'/); assert.match (text, /SHELL_BASED_SURFACE_MODEL/); assert.match (text, /MANIFOLD_SURFACE_SHAPE_REPRESENTATION/);
         assert.equal ((text.match (/ADVANCED_FACE\(/g) || []).length, 23); assert.equal ((text.match (/EDGE_CURVE\(/g) || []).length, surface.edges.length);
+        assert.match (WriteSurfaceStep ([surface], { name : 'Six can tray', color : '#e7e1d3' }), /STYLED_ITEM\('pulp',\(#\d+\),#\d+\)/);
         assert.throws (() => WriteSurfaceStep ([]), /Form a tray/);
 
         // Floor fillets: each wall is split exactly at floor + r and a cubic blend joins it to the floor, tangent to both.
