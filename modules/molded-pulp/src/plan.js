@@ -162,7 +162,7 @@ export function FormShell (triangles, draft, options = {})
     // Counted below the rounded rims and below the rib floors (a rib groove is not a pocket).
     const ribFloorMm = Math.max (0, ...features.ribs.map (r => r.depthMm + 0.5));
     const reviewPockets = rounding ? PocketMetrics (review, grid, achieved - Math.max (0.5, rounding.maxUsedMm, ribFloorMm)) : pockets;
-    progress ('meshing', 0.85); const surfaces = { top : review, bottom }, display = DisplaySurfaces (grid, surfaces), component = AdaptiveShellMesh (display.grid, display.surfaces, origin, options.id || 'pulp-tray', grid.toleranceMm, Math.max (1.5, draft.thicknessMm));
+    progress ('meshing', 0.85); const surfaces = { top : review, bottom }, display = DisplaySurfaces (grid, surfaces), meshId = options.id || 'pulp-tray';
     // NURBS output (STEP and future solid modeling) from the same surfaces the review mesh shows, in world mm.
     const nurbs = NurbsShell (grid, surfaces, { baseY : rect.baseY, direction : options.direction || '+y', id : options.shellName || 'Tray' });
     // Phase 2 check (on request): smooth lofted walls built from this shell's review field, reported without geometry.
@@ -176,9 +176,11 @@ export function FormShell (triangles, draft, options = {})
     // A combined cavity counts as one pocket even where a lowered divider still stands above the counting level.
     const combined = pockets.cavities.filter (c => c.members.length > 1 || c.products > 1), pocketCount = Math.min (reviewPockets.pocketCount, pockets.cavities.length);
     const joined = rounding && pocketCount < pockets.pocketCount;
-    const smoothMesh = options.smoothDisplay && detail !== 'draft' ? (joined ? { reason : `Rounding joins ${pockets.pocketCount} pockets into ${pocketCount}: the land between them is too narrow for two rims, so the rounded review surface is shown.` } : SmoothDisplay (grid, top, achieved, draft, origin, options, component)) : null;
+    const smoothMesh = options.smoothDisplay && detail !== 'draft' ? (joined ? { reason : `Rounding joins ${pockets.pocketCount} pockets into ${pocketCount}: the land between them is too narrow for two rims, so the rounded review surface is shown.` } : SmoothDisplay (grid, top, achieved, draft, origin, options, meshId)) : null;
+    // The review mesh is built only when it is shown (the smooth display replaces it when one can be built).
+    const component = smoothMesh?.component || AdaptiveShellMesh (display.grid, display.surfaces, origin, meshId, grid.toleranceMm, Math.max (1.5, draft.thicknessMm));
     const volume = ShellVolume (surfaces, grid);
-    const metrics = { lengthMm : r1 (rect.lengthMm), widthMm : r1 (rect.widthMm), thicknessMm : draft.thicknessMm, formDepthMm : r1 (depth), achievedDepthMm : r1 (achieved), overallHeightMm : r1 (achieved + draft.thicknessMm), footprintLengthMm : r1 (bounds.size[0]), footprintWidthMm : r1 (bounds.size[2]), productHeightMm : r1 (bounds.size[1]), pocketCount, combinedPockets : combined.length, productIslands : islands.count, narrowestProductMm : islands.narrowestMm === null ? null : r1 (islands.narrowestMm), minRibMm : pockets.minRibMm === null ? null : r1 (pockets.minRibMm), edgeRadiusUsedMm : rounding ? { min : r1 (rounding.minUsedMm), max : r1 (rounding.maxUsedMm) } : null, detail, cellMm : Math.round (grid.cell * 1000) / 1000, gridNodes : grid.nx * grid.nz, triangles : component.triangleCount, fullGridTriangles : component.gridTriangles, volumeCm3 : r1 (volume / 1000), estimatedMassG : r1 (volume / 1000 * PulpTypes[draft.pulpType].densityGcm3), ribCount : features.ribs.length, lugCount : features.lugs.length, nestingPitchMm : features.nesting?.pitchMm ?? null, nestingRatio : features.nesting?.ratio ?? null };
+    const metrics = { lengthMm : r1 (rect.lengthMm), widthMm : r1 (rect.widthMm), thicknessMm : draft.thicknessMm, formDepthMm : r1 (depth), achievedDepthMm : r1 (achieved), overallHeightMm : r1 (achieved + draft.thicknessMm), footprintLengthMm : r1 (bounds.size[0]), footprintWidthMm : r1 (bounds.size[2]), productHeightMm : r1 (bounds.size[1]), pocketCount, combinedPockets : combined.length, productIslands : islands.count, narrowestProductMm : islands.narrowestMm === null ? null : r1 (islands.narrowestMm), minRibMm : pockets.minRibMm === null ? null : r1 (pockets.minRibMm), edgeRadiusUsedMm : rounding ? { min : r1 (rounding.minUsedMm), max : r1 (rounding.maxUsedMm) } : null, detail, cellMm : Math.round (grid.cell * 1000) / 1000, gridNodes : grid.nx * grid.nz, triangles : component.triangleCount, fullGridTriangles : (display.grid.n - 1) ** 2 * 4, volumeCm3 : r1 (volume / 1000), estimatedMassG : r1 (volume / 1000 * PulpTypes[draft.pulpType].densityGcm3), ribCount : features.ribs.length, lugCount : features.lugs.length, nestingPitchMm : features.nesting?.pitchMm ?? null, nestingRatio : features.nesting?.ratio ?? null };
     const checks = [...PulpChecks (draft, bounds, rect, metrics), ...features.warnings.map (w => ({ id : w.id, severity : w.severity || 'warning', message : w.message, basis : 'MP knowledge base · mp-des-structural-features' }))];
     if (rounding?.sharpOuter) {
         checks.push ({ id : 'MP-RD6', severity : 'warning', message : `The plateau strip between the outer pockets and the skirt is too narrow for rounded rims, so those edges stay sharp to keep the requested ${r1 (rect.lengthMm)} × ${r1 (rect.widthMm)} mm size. Turn on Auto-adjust length × width (or add material) for rounded rims.`, basis : 'MP knowledge base · mp-des-dfm-checklist-and-rule-tables (G-04)' });
@@ -215,7 +217,7 @@ export function FormShell (triangles, draft, options = {})
             checks.push ({ id : 'MP-RD4', severity : 'warning', message : `Rims are rounded to ${r1 (smoothMesh.radii.rimFilletMm)} mm, not ${r1 (want)} mm: the plateau is ${r1 (smoothMesh.land.narrowestMm)} mm wide between ${smoothMesh.land.between}. Add about ${add} mm of extra material (length and width) for the full radius; the smooth STEP export does this automatically.`, basis : 'Molded Pulp NURBS output (rim fillets need two radii of plateau)' });
         }
     } else if (options.smoothDisplay) { metrics.display = 'review'; metrics.smoothDisplayReason = smoothMesh?.reason || 'Draft detail shows the review mesh.'; }
-    return { bounds, rect, origin, grid, metrics, checks, nurbs, loft, smooth, features : { ribs : features.ribs, lugs : features.lugs, rib : features.rib, cavityRib : features.cavityRib, nesting : features.nesting, hinge : features.hinge, trace : features.trace }, component : smoothMesh?.component || component, ...(options.keepSurfaces ? { surfaces, field, formed : top } : {}) };
+    return { bounds, rect, origin, grid, metrics, checks, nurbs, loft, smooth, features : { ribs : features.ribs, lugs : features.lugs, rib : features.rib, cavityRib : features.cavityRib, nesting : features.nesting, hinge : features.hinge, trace : features.trace }, component, ...(options.keepSurfaces ? { surfaces, field, formed : top } : {}) };
 }
 
 // Living hinge bead: a solid half-cylinder of radius ~ wall thickness along the longer flange edge (KB: hinge axis in the
@@ -324,7 +326,7 @@ function SmoothShell (grid, top, depthMm, baseY, draft, options)
     return { id, surface, land, radii, faces : surface.faces.length, maxDistanceMm : loft.maxDistanceMm };
 }
 
-function SmoothDisplay (grid, top, depthMm, draft, origin, options, review)
+function SmoothDisplay (grid, top, depthMm, draft, origin, options, meshId)
 {
     const radii = SmoothSurfaceRadii (draft), tolerance = WallTolerance (draft, grid);
     const loft = LoftPocketWalls (grid, top, { depthMm, wallToleranceMm : tolerance, skirtWall : true, skirtCornerMm : radii.skirtCornerMm });
@@ -334,7 +336,7 @@ function SmoothDisplay (grid, top, depthMm, draft, origin, options, review)
     for (const attempt of [{ ...radii, rimFilletMm : rim }, { ...radii, rimFilletMm : 0 }]) {
         if (ProductSurfaceProblem (loft, attempt)) { continue; }
         const surface = ProductSurface (loft, { baseY : 0, direction : '+y', id : options.shellName || 'Tray', ...attempt });
-        return { component : SmoothShellMesh (surface, { thicknessMm : draft.thicknessMm, origin : [origin[0], 0, origin[2]], id : review.id }), radii : attempt, land, limited : attempt.rimFilletMm < radii.rimFilletMm };
+        return { component : SmoothShellMesh (surface, { thicknessMm : draft.thicknessMm, origin : [origin[0], 0, origin[2]], id : meshId }), radii : attempt, land, limited : attempt.rimFilletMm < radii.rimFilletMm };
     }
     return { reason : ProductSurfaceProblem (loft, radii) };
 }
